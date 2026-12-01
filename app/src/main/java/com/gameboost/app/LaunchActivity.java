@@ -482,6 +482,7 @@ public class LaunchActivity extends Activity {
     private void launchGame() {
         if (launched) return;
         launched = true;
+        if (glowAnim != null) glowAnim.cancel();
         if (root != null) {
             float screen = Math.max(getResources().getDisplayMetrics().widthPixels,
                     getResources().getDisplayMetrics().heightPixels);
