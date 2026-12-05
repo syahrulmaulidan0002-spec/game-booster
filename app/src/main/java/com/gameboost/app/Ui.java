@@ -151,7 +151,7 @@ final class Ui {
     static final int TAB_HOME = 0, TAB_LOG = 1, TAB_NET = 2, TAB_SET = 3;
 
     private static final int[] TAB_ICON = {R.drawable.ic_tab_home, R.drawable.ic_tab_chart,
-            R.drawable.ic_n_wifi, R.drawable.ic_tune};
+            R.drawable.ic_tab_wifi, R.drawable.ic_tab_gear};
     private static final String[] TAB_NAME = {"Beranda", "Catatan", "Jaringan", "Pengaturan"};
     private static final Class<?>[] TAB_CLS = {MainActivity.class, CatatanActivity.class,
             NetTestActivity.class, SettingsActivity.class};
@@ -164,14 +164,17 @@ final class Ui {
         for (int i = 0; i < 4; i++) {
             final int idx = i;
             boolean on = i == sel;
-            int col = on ? BLUE : 0x99FFFFFF;
+            int col = on ? BLUE : 0xB3FFFFFF;
             LinearLayout item = vbox(a);
             item.setGravity(Gravity.CENTER_HORIZONTAL);
             item.setPadding(0, dp(a, 4), 0, dp(a, 2));
             ImageView ic = new ImageView(a);
             ic.setImageResource(TAB_ICON[i]);
             ic.setColorFilter(col);
-            item.addView(ic, lp(dp(a, 24), dp(a, 24)));
+            FrameLayout pill = new FrameLayout(a);
+            if (on) pill.setBackground(fill(a, 0x330A84FF, 16));
+            pill.addView(ic, new FrameLayout.LayoutParams(dp(a, 26), dp(a, 26), Gravity.CENTER));
+            item.addView(pill, lp(dp(a, 56), dp(a, 32)));
             TextView t = tv(a, TAB_NAME[i], 10.5f, col, on);
             t.setSingleLine(true);
             item.addView(t, lpMargin(a, LinearLayout.LayoutParams.WRAP_CONTENT,

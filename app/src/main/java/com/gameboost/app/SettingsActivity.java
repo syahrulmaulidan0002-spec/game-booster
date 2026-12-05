@@ -5,7 +5,9 @@ import android.app.Activity;
 import android.content.Intent;
 import android.content.SharedPreferences;
 import android.content.res.ColorStateList;
+import android.graphics.Color;
 import android.graphics.Insets;
+import android.graphics.drawable.GradientDrawable;
 import android.os.Build;
 import android.os.Bundle;
 import android.provider.Settings;
@@ -212,21 +214,110 @@ public class SettingsActivity extends Activity {
                 FrameLayout.LayoutParams.WRAP_CONTENT, FrameLayout.LayoutParams.WRAP_CONTENT, Gravity.CENTER);
         box.addView(pr, lp);
 
-        int cur = PanelStyle.opacity(this);
-        PanelStyle.apply(pr, cur);
-        final TextView val = findViewById(R.id.tvGlassVal);
-        val.setText(cur + "%");
-        SeekBar sb = findViewById(R.id.seekGlass);
-        sb.setProgress(cur);
-        sb.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
-            @Override public void onProgressChanged(SeekBar s, int p, boolean user) {
-                val.setText(p + "%");
-                PanelStyle.apply(previewRoot, p);
-                prefs.edit().putInt(PanelStyle.KEY, p).apply();
+        PanelStyle.apply(pr, PanelStyle.DEFAULT);
+        buildColors();
+    }
+
+    /** Pilihan warna sisi panel: satu warna (8 warna + geser sendiri) atau kombinasi gradasi. */
+    private void buildColors() {
+        final LinearLayout modeRow = findViewById(R.id.colorModeRow);
+        final LinearLayout holder = findViewById(R.id.colorHolder);
+        final View hueBox = findViewById(R.id.hueBox);
+        final SeekBar hue = findViewById(R.id.seekHue);
+        final Runnable[] refresh = new Runnable[1];
+        final boolean[] busy = {false};
+
+        float[] hsv = new float[3];
+        Color.colorToHSV(prefs.getInt(PanelStyle.K_SINGLE, PanelStyle.SINGLE[0]), hsv);
+        hue.setProgress(Math.round(hsv[0]) % 360);
+        hue.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
+            @Override public void onProgressChanged(SeekBar sb, int p, boolean user) {
+                if (!user) return;
+                prefs.edit().putInt(PanelStyle.K_MODE, 0)
+                        .putInt(PanelStyle.K_SINGLE, Color.HSVToColor(new float[]{p, 0.78f, 1f})).apply();
+                PanelStyle.apply(previewRoot, PanelStyle.DEFAULT);
             }
-            @Override public void onStartTrackingTouch(SeekBar s) {}
-            @Override public void onStopTrackingTouch(SeekBar s) {}
+            @Override public void onStartTrackingTouch(SeekBar sb) {}
+            @Override public void onStopTrackingTouch(SeekBar sb) { refresh[0].run(); }
         });
+
+        refresh[0] = () -> {
+            final int mode = prefs.getInt(PanelStyle.K_MODE, 0);
+            modeRow.removeAllViews();
+            String[] names = {"Satu warna", "Kombinasi"};
+            for (int i = 0; i < 2; i++) {
+                final int m = i;
+                TextView t = Ui.tv(this, names[i], 13.5f, i == mode ? 0xFFFFFFFF : 0xFFB0B0B8, i == mode);
+                t.setGravity(Gravity.CENTER);
+                t.setBackground(Ui.fill(this, i == mode ? 0xFF0A84FF : 0x1FFFFFFF, 12));
+                t.setOnClickListener(v -> {
+                    prefs.edit().putInt(PanelStyle.K_MODE, m).apply();
+                    PanelStyle.apply(previewRoot, PanelStyle.DEFAULT);
+                    refresh[0].run();
+                });
+                LinearLayout.LayoutParams lp = Ui.lp(0, Ui.dp(this, 38), 1f);
+                if (i == 1) lp.setMarginStart(Ui.dp(this, 8));
+                modeRow.addView(t, lp);
+            }
+            holder.removeAllViews();
+            hueBox.setVisibility(mode == 0 ? View.VISIBLE : View.GONE);
+            if (mode == 0) {
+                int cur = prefs.getInt(PanelStyle.K_SINGLE, PanelStyle.SINGLE[0]);
+                for (int r = 0; r < 2; r++) {
+                    LinearLayout row = Ui.hbox(this);
+                    for (int k = 0; k < 4; k++) {
+                        final int col = PanelStyle.SINGLE[r * 4 + k];
+                        boolean sel = (cur & 0xFFFFFF) == (col & 0xFFFFFF);
+                        FrameLayout cell = new FrameLayout(this);
+                        GradientDrawable d = new GradientDrawable();
+                        d.setShape(GradientDrawable.OVAL);
+                        d.setColor(col);
+                        if (sel) d.setStroke(Ui.dp(this, 3), 0xFFFFFFFF);
+                        View dot = new View(this);
+                        dot.setBackground(d);
+                        cell.addView(dot, new FrameLayout.LayoutParams(Ui.dp(this, 40), Ui.dp(this, 40), Gravity.CENTER));
+                        cell.setContentDescription(PanelStyle.SINGLE_NAME[r * 4 + k]);
+                        cell.setOnClickListener(v -> {
+                            prefs.edit().putInt(PanelStyle.K_MODE, 0).putInt(PanelStyle.K_SINGLE, col).apply();
+                            float[] h = new float[3];
+                            Color.colorToHSV(col, h);
+                            hue.setProgress(Math.round(h[0]) % 360);
+                            PanelStyle.apply(previewRoot, PanelStyle.DEFAULT);
+                            refresh[0].run();
+                        });
+                        row.addView(cell, Ui.lp(0, Ui.dp(this, 48), 1f));
+                    }
+                    holder.addView(row);
+                }
+            } else {
+                int cur = prefs.getInt(PanelStyle.K_COMBO, 0);
+                for (int r = 0; r < 3; r++) {
+                    LinearLayout row = Ui.hbox(this);
+                    for (int k = 0; k < 2; k++) {
+                        final int idx = r * 2 + k;
+                        int[] cs = PanelStyle.COMBO[idx];
+                        GradientDrawable d = new GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT, cs.length == 1 ? new int[]{cs[0], cs[0]} : cs);
+                        d.setCornerRadius(Ui.dp(this, 12));
+                        if (idx == cur) d.setStroke(Ui.dp(this, 3), 0xFFFFFFFF);
+                        TextView t = Ui.tv(this, PanelStyle.COMBO_NAME[idx], 13, 0xFFFFFFFF, true);
+                        t.setGravity(Gravity.CENTER);
+                        t.setShadowLayer(3, 0, 1, 0x99000000);
+                        t.setBackground(d);
+                        t.setOnClickListener(v -> {
+                            prefs.edit().putInt(PanelStyle.K_MODE, 1).putInt(PanelStyle.K_COMBO, idx).apply();
+                            PanelStyle.apply(previewRoot, PanelStyle.DEFAULT);
+                            refresh[0].run();
+                        });
+                        LinearLayout.LayoutParams lp = Ui.lp(0, Ui.dp(this, 44), 1f);
+                        lp.topMargin = r == 0 ? 0 : Ui.dp(this, 8);
+                        if (k == 1) lp.setMarginStart(Ui.dp(this, 8));
+                        row.addView(t, lp);
+                    }
+                    holder.addView(row);
+                }
+            }
+        };
+        refresh[0].run();
     }
 
 

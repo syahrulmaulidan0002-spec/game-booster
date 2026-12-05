@@ -15,13 +15,37 @@ import android.widget.TextView;
 /** Gaya "liquid glass" panel mengambang, dipakai panel asli dan simulasi di Pengaturan. */
 final class PanelStyle {
 
-    static final String KEY = "glass2";   // kunci baru: semua pengguna mulai dari nilai bawaan yang lebih pekat
-    static final int DEFAULT = 72;          // 0 = paling bening, 100 = paling pekat
+    static final int DEFAULT = 72;          // kepekatan kaca kini tetap; yang bisa diatur pengguna adalah warna sisi panel
+
+    static final String K_MODE = "pc_mode";      // 0 = satu warna, 1 = kombinasi
+    static final String K_SINGLE = "pc_single";  // warna tunggal (ARGB)
+    static final String K_COMBO = "pc_combo";    // indeks kombinasi
+
+    static final int[] SINGLE = {0xFF0A84FF, 0xFF30D158, 0xFFBF5AF2, 0xFFFF453A, 0xFFFF9F0A, 0xFF64D2FF, 0xFFFF6482, 0xFFE5E7EB};
+    static final String[] SINGLE_NAME = {"Biru", "Hijau", "Ungu", "Merah", "Oranye", "Langit", "Merah muda", "Putih"};
+    static final int[][] COMBO = {
+            {0xFF0A84FF, 0xFFBF5AF2},
+            {0xFFFF9F0A, 0xFFFF375F},
+            {0xFF64D2FF, 0xFF30D158},
+            {0xFFBF5AF2, 0xFFFF6482},
+            {0xFF30D158, 0xFFFFD60A},
+            {0xFFFF453A, 0xFFFFD60A, 0xFF30D158, 0xFF0A84FF, 0xFFBF5AF2}};
+    static final String[] COMBO_NAME = {"Aurora", "Senja", "Laut", "Bunga", "Hutan", "Pelangi"};
 
     private PanelStyle() {}
 
     static int opacity(Context c) {
-        return Math.max(0, Math.min(100, Prefs.get(c).getInt(KEY, DEFAULT)));
+        return DEFAULT;
+    }
+
+    /** Warna sisi panel yang sedang dipilih: satu warna, atau beberapa untuk gradasi. */
+    static int[] edgeColors(Context c) {
+        android.content.SharedPreferences sp = Prefs.get(c);
+        if (sp.getInt(K_MODE, 0) == 1) {
+            int i = Math.max(0, Math.min(COMBO.length - 1, sp.getInt(K_COMBO, 0)));
+            return COMBO[i];
+        }
+        return new int[]{sp.getInt(K_SINGLE, SINGLE[0])};
     }
 
     private static Drawable tile(Context c, int o) {
@@ -58,7 +82,7 @@ final class PanelStyle {
         if (card != null) {
             int padL = card.getPaddingLeft(), padT = card.getPaddingTop();
             int padR = card.getPaddingRight(), padB = card.getPaddingBottom();
-            card.setBackground(new GlassDrawable(c, 30, 0x0B0E18, 0.34f + 0.54f * a, 1f));
+            card.setBackground(new GlassDrawable(c, 30, 0x0B0E18, 0.34f + 0.54f * a, 1f, edgeColors(c)));
             card.setPadding(padL, padT, padR, padB);
         }
         int[] rows = {R.id.gridRow1, R.id.gridRow2};
@@ -68,7 +92,15 @@ final class PanelStyle {
             for (int i = 0; i < row.getChildCount(); i++) row.getChildAt(i).setBackground(tile(c, o));
         }
         View hero = root.findViewById(R.id.heroCard);
-        if (hero != null) hero.setBackground(new GlassDrawable(c, 22, 0x30D158, 0.10f + 0.10f * a, 0.9f));
+        if (hero != null) hero.setBackground(new GlassDrawable(c, 22, edgeColors(c)[0], 0.10f + 0.10f * a, 0.9f));
+        View bar = root.findViewById(R.id.handleBar);
+        if (bar != null) {
+            int[] ec = edgeColors(c);
+            GradientDrawable g = new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
+                    new int[]{ec[0], ec[ec.length - 1]});
+            g.setCornerRadius(3 * c.getResources().getDisplayMetrics().density);
+            bar.setBackground(g);
+        }
         View net = root.findViewById(R.id.pillNet);
         if (net != null) net.setBackground(tile(c, o, 16));
         int[] btns = {R.id.btnShot, R.id.btnClean, R.id.btnStop};
