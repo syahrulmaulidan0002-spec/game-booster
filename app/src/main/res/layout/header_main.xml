@@ -393,7 +393,7 @@
                 android:layout_gravity="center"
                 android:contentDescription="@null"
                 android:src="@drawable/ic_bolt"
-                android:tint="@color/text" />
+                android:tint="#FFFFFF" />
         </FrameLayout>
 
         <LinearLayout
@@ -462,7 +462,7 @@
                 android:layout_gravity="center"
                 android:contentDescription="@null"
                 android:src="@drawable/ic_sparkle"
-                android:tint="@color/text" />
+                android:tint="#FFFFFF" />
         </FrameLayout>
 
         <LinearLayout
@@ -593,7 +593,7 @@
                     android:layout_gravity="center"
                     android:contentDescription="@null"
                     android:src="@drawable/ic_check"
-                    android:tint="@color/text" />
+                    android:tint="#FFFFFF" />
             </FrameLayout>
 
             <TextView

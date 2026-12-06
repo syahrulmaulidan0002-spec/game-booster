@@ -188,6 +188,7 @@ public class SettingsActivity extends Activity {
         FrameLayout box = findViewById(R.id.previewBox);
         View pr = LayoutInflater.from(this).inflate(R.layout.overlay_panel, box, false);
         previewRoot = pr;
+        ((ScaleFrame) pr).setMaxScale(0.78f);   // pratinjau lebih kecil dari panel asli
         pr.findViewById(R.id.handle).setVisibility(View.GONE);
         pr.findViewById(R.id.card).setVisibility(View.VISIBLE);
         pr.findViewById(R.id.btnCollapse).setVisibility(View.INVISIBLE);

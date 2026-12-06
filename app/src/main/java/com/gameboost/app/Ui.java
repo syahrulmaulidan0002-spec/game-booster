@@ -299,7 +299,7 @@ final class Ui {
     /** Kotak kecil berwarna berisi ikon (di kartu angka). */
     static FrameLayout iconChip(Context c, int iconRes, int color) {
         FrameLayout f = new FrameLayout(c);
-        f.setBackground(fill(c, (color & ov(0x00)) | 0x26000000, 9));
+        f.setBackground(fill(c, (color & 0x00FFFFFF) | 0x26000000, 9));
         ImageView i = new ImageView(c);
         i.setImageResource(iconRes);
         i.setColorFilter(color);

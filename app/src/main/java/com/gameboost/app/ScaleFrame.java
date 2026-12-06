@@ -11,6 +11,14 @@ import android.widget.FrameLayout;
  */
 public class ScaleFrame extends FrameLayout {
 
+    private float maxScale = 1f;
+
+    /** Batas skala atas (mis. pratinjau di Pengaturan dibuat lebih kecil dari panel asli). */
+    public void setMaxScale(float m) {
+        maxScale = m;
+        requestLayout();
+    }
+
     public ScaleFrame(Context c) {
         super(c);
     }
@@ -33,9 +41,9 @@ public class ScaleFrame extends FrameLayout {
                 ch.measure(getChildMeasureSpec(wSpec, 0, ch.getLayoutParams().width),
                         MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED));
                 int ch0 = ch.getMeasuredHeight();
-                float s = 1f;
+                float s = maxScale;
                 if (availH != Integer.MAX_VALUE && ch0 > 0) {
-                    s = Math.max(0.5f, Math.min(1f, (availH - 16f * d) / ch0));
+                    s = Math.max(0.5f, Math.min(maxScale, (availH - 16f * d) / ch0));
                 }
                 ch.setPivotX(0f);
                 ch.setPivotY(0f);

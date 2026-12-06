@@ -37,7 +37,7 @@
                 android:layout_height="18dp"
                 android:layout_gravity="center"
                 android:contentDescription="@null"
-                android:tint="@color/text" />
+                android:tint="#FFFFFF" />
         </FrameLayout>
 
         <TextView

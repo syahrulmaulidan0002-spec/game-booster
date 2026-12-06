@@ -548,7 +548,7 @@ public class NetTestActivity extends Activity {
     }
 
     private static int tint(int c, int a) {
-        return (c & Ui.ov(0x00)) | (a << 24);
+        return (c & Ui.0x00FFFFFF) | (a << 24);
     }
 
     private void buildResult(Outcome o) {
