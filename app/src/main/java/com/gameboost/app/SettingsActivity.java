@@ -60,6 +60,11 @@ public class SettingsActivity extends Activity {
         super.onCreate(savedInstanceState);
         setContentView(R.layout.activity_settings);
         buildThemeChooser();
+        addPerm((LinearLayout) findViewById(R.id.aboutList), "Tentang GameBoost", R.drawable.ic_sparkle, 0xFF0A84FF,
+                null, () -> {
+                    startActivity(new Intent(this, AboutActivity.class));
+                    overridePendingTransition(R.anim.push_in, R.anim.push_back);
+                });
         prefs = Prefs.get(this);
 
         if (Build.VERSION.SDK_INT >= 35) {

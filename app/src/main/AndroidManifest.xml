@@ -114,6 +114,10 @@
             android:name=".GuideActivity"
             android:exported="false" />
 
+        <activity
+            android:name=".AboutActivity"
+            android:exported="false" />
+
         <!-- Penerima koneksi Shizuku -->
         <provider
             android:name="rikka.shizuku.ShizukuProvider"

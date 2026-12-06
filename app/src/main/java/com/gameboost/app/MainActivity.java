@@ -150,6 +150,10 @@ public class MainActivity extends Activity {
         tvRestore = header.findViewById(R.id.tvRestore);
 
         setupCreator(header);
+        header.findViewById(R.id.creatorWrap).setOnClickListener(v -> {
+            startActivity(new Intent(this, AboutActivity.class));
+            overridePendingTransition(R.anim.push_in, R.anim.push_back);
+        });
 
         header.findViewById(R.id.btnSettings).setOnClickListener(v -> openSettings());
         icTheme.setImageResource(Tone.dark ? R.drawable.ic_sun : R.drawable.ic_moon);

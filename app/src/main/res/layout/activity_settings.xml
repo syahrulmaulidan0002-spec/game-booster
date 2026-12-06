@@ -386,6 +386,21 @@
                 android:text="Bekukan dan Mode performa butuh Shizuku. Jendela kecil masih eksperimen."
                 android:textColor="@color/muted"
                 android:textSize="12sp" />
+
+            <TextView
+                style="@style/Section"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="24dp"
+                android:layout_marginBottom="7dp"
+                android:text="TENTANG" />
+
+            <LinearLayout
+                android:id="@+id/aboutList"
+                style="@style/Card"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="vertical" />
         </LinearLayout>
     </ScrollView>
 </LinearLayout>
