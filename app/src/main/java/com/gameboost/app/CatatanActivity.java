@@ -404,7 +404,7 @@ public class CatatanActivity extends Activity {
             int color = ping <= 70 ? Ui.GREEN : (ping <= 130 ? Ui.ORANGE : Ui.RED);
             TextView pb = Ui.tv(this, ping + " ms", 11, color, true);
             pb.setPadding(Ui.dp(this, 7), Ui.dp(this, 2), Ui.dp(this, 7), Ui.dp(this, 2));
-            pb.setBackground(Ui.fill(this, (color & Ui.0x00FFFFFF) | 0x29000000, 100));
+            pb.setBackground(Ui.fill(this, (color & 0x00FFFFFF) | 0x29000000, 100));
             right.addView(pb, Ui.lpMargin(this, ViewGroup.LayoutParams.WRAP_CONTENT,
                     ViewGroup.LayoutParams.WRAP_CONTENT, 4, 0));
         }
