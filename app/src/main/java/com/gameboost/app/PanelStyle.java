@@ -70,8 +70,8 @@ final class PanelStyle {
 
     /** Tombol rekam: kaca kemerahan saat merekam, kaca biasa saat diam. */
     static Drawable recButton(Context c, boolean recording, int o) {
-        if (!recording) return pressable(c, new GlassDrawable(c, 22, 0xFF453A, 0.16f + 0.1f * (o / 100f), 1f), 22);
-        return pressable(c, new GlassDrawable(c, 22, 0xFF453A, 0.42f, 1f), 22);
+        if (!recording) return pressable(c, new GlassDrawable(c, 16, 0xFF453A, 0.16f + 0.1f * (o / 100f), 1f), 16);
+        return pressable(c, new GlassDrawable(c, 16, 0xFF453A, 0.42f, 1f), 16);
     }
 
     /** Pasang kaca ke kartu, kotak grafik, pil, dan tombol. Aman dipanggil berulang. */
@@ -85,14 +85,8 @@ final class PanelStyle {
             card.setBackground(new GlassDrawable(c, 30, 0x0B0E18, 0.34f + 0.54f * a, 1f, edgeColors(c)));
             card.setPadding(padL, padT, padR, padB);
         }
-        int[] rows = {R.id.gridRow1, R.id.gridRow2};
-        for (int id : rows) {
-            ViewGroup row = root.findViewById(id);
-            if (row == null) continue;
-            for (int i = 0; i < row.getChildCount(); i++) row.getChildAt(i).setBackground(tile(c, o));
-        }
         View hero = root.findViewById(R.id.heroCard);
-        if (hero != null) hero.setBackground(new GlassDrawable(c, 22, edgeColors(c)[0], 0.10f + 0.10f * a, 0.9f));
+        if (hero != null) hero.setBackground(null);
         View bar = root.findViewById(R.id.handleBar);
         if (bar != null) {
             int[] ec = edgeColors(c);
@@ -106,7 +100,7 @@ final class PanelStyle {
         int[] btns = {R.id.btnShot, R.id.btnClean, R.id.btnStop};
         for (int id : btns) {
             View v = root.findViewById(id);
-            if (v != null) v.setBackground(pressable(c, tile(c, o, 22), 22));
+            if (v != null) v.setBackground(pressable(c, tile(c, o, 16), 16));
         }
         View rec = root.findViewById(R.id.btnRec);
         if (rec != null && !Boolean.TRUE.equals(rec.getTag())) rec.setBackground(recButton(c, false, o));

@@ -1,56 +1,46 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Satu kotak grafik di panel mengambang (CPU, GPU, RAM, Internet). -->
+<!-- Satu baris metrik di panel mengambang: nama, grafik mini, nilai. -->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
-    android:layout_width="0dp"
+    android:layout_width="match_parent"
     android:layout_height="wrap_content"
-    android:layout_marginStart="3dp"
-    android:layout_marginEnd="3dp"
-    android:layout_weight="1"
-    android:background="@drawable/bg_metric_cell"
-    android:orientation="vertical"
-    android:padding="10dp">
+    android:layout_marginTop="6dp"
+    android:gravity="center_vertical"
+    android:orientation="horizontal"
+    android:paddingTop="2dp"
+    android:paddingBottom="2dp">
 
-    <LinearLayout
-        android:layout_width="match_parent"
+    <TextView
+        android:id="@+id/cellLabel"
+        android:layout_width="38dp"
         android:layout_height="wrap_content"
-        android:gravity="center_vertical"
-        android:orientation="horizontal">
-
-        <TextView
-            android:id="@+id/cellLabel"
-            android:layout_width="0dp"
-            android:layout_height="wrap_content"
-            android:layout_weight="1"
-            android:fontFamily="sans-serif-medium"
-            android:letterSpacing="0.05"
-            android:textColor="#B8FFFFFF"
-            android:textSize="11sp" />
-
-        <TextView
-            android:id="@+id/cellValue"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:fontFamily="sans-serif-medium"
-            android:singleLine="true"
-            android:text="—"
-            android:textColor="@color/panel_text"
-            android:textSize="15sp" />
-    </LinearLayout>
+        android:fontFamily="sans-serif-medium"
+        android:letterSpacing="0.05"
+        android:singleLine="true"
+        android:textColor="#B8FFFFFF"
+        android:textSize="10.5sp" />
 
     <com.gameboost.app.SparkView
         android:id="@+id/cellSpark"
-        android:layout_width="match_parent"
-        android:layout_height="38dp"
-        android:layout_marginTop="4dp" />
+        android:layout_width="0dp"
+        android:layout_height="30dp"
+        android:layout_marginStart="4dp"
+        android:layout_marginEnd="8dp"
+        android:layout_weight="1" />
+
+    <TextView
+        android:id="@+id/cellValue"
+        android:layout_width="68dp"
+        android:layout_height="wrap_content"
+        android:fontFamily="sans-serif-medium"
+        android:gravity="end"
+        android:singleLine="true"
+        android:text="—"
+        android:textColor="@color/panel_text"
+        android:textSize="13.5sp" />
 
     <TextView
         android:id="@+id/cellSub"
-        android:visibility="gone"
-        android:layout_width="match_parent"
+        android:layout_width="wrap_content"
         android:layout_height="wrap_content"
-        android:layout_marginTop="4dp"
-        android:ellipsize="end"
-        android:singleLine="true"
-        android:textColor="#B8FFFFFF"
-        android:textSize="10sp" />
+        android:visibility="gone" />
 </LinearLayout>

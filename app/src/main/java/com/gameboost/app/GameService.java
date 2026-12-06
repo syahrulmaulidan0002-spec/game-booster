@@ -93,6 +93,7 @@ public class GameService extends Service {
     private View root, handle, card, btnClean;
     private ImageView icCollapse;
     private FpsRing ringFps;
+    private SparkView fpsSpark;
     private BatteryView battery;
     private TextView tvNetGame, tvNetLabel, tvRecStop;
     private NetProbe.Monitor netMon;
@@ -864,6 +865,8 @@ public class GameService extends Service {
         card = root.findViewById(R.id.card);
         icCollapse = root.findViewById(R.id.icCollapse);
         ringFps = root.findViewById(R.id.fpsRing);
+        fpsSpark = root.findViewById(R.id.fpsSpark);
+        if (fpsSpark != null) { fpsSpark.setColor(0xFF30D158); fpsSpark.setFixedMax(70f, 1f); }
         battery = root.findViewById(R.id.battery);
         tvNetGame = root.findViewById(R.id.tvNetGame);
         tvNetLabel = root.findViewById(R.id.tvNetLabel);
@@ -1211,6 +1214,7 @@ public class GameService extends Service {
 
         int fps = lastFps;
         if (ringFps != null) ringFps.setFps(fps);
+        if (fpsSpark != null && fps >= 0) fpsSpark.push(fps);
         if (tvFps != null) {
             if (fps < 0) {
                 tvFps.setText(fpsReason(fps));
@@ -1262,7 +1266,7 @@ public class GameService extends Service {
         btnRec.setBackground(PanelStyle.recButton(this, recording, PanelStyle.opacity(this)));
         icRec.setImageResource(recording ? R.drawable.ic_stop_sq : R.drawable.ic_record);
         if (!recording) tvRec.setText("Rekam");
-        if (tvRecStop != null) tvRecStop.setVisibility(recording ? View.VISIBLE : View.GONE);
+        if (tvRecStop != null) tvRecStop.setVisibility(View.GONE);
         View clean = root == null ? null : root.findViewById(R.id.btnClean);
         if (clean != null) clean.setVisibility(recording ? View.GONE : View.VISIBLE);
         if (recPulse != null) {
@@ -1588,7 +1592,7 @@ public class GameService extends Service {
         hero.setPadding(dp(12), dp(land ? 10 : 12), dp(12), dp(land ? 10 : 12));
         for (Metric m : metrics) {
             if (m == null) continue;
-            ((View) m.spark.getParent()).setPadding(dp(land ? 8 : 9), dp(land ? 6 : 8), dp(land ? 8 : 9), dp(land ? 4 : 6));
+            ((View) m.spark.getParent()).setPadding(0, dp(land ? 1 : 2), 0, dp(land ? 1 : 2));
         }
         View dock = root.findViewById(R.id.dock);
         if (dock != null) {

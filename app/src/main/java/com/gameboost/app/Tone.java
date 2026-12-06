@@ -15,6 +15,14 @@ final class Tone {
         return Math.max(0, Math.min(2, Prefs.get(c).getInt(KEY, 0)));
     }
 
+    /** Apakah tema sekarang (menurut pilihan dan sistem) gelap. Dipakai untuk menyegarkan halaman yang terbuka. */
+    static boolean wantDark(Context app) {
+        Configuration cur = app.getResources().getConfiguration();
+        boolean sysDark = (cur.uiMode & Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES;
+        int m = mode(app);
+        return m == 2 || (m == 0 && sysDark);
+    }
+
     /** Halaman biasa: mengikuti pilihan pengguna. */
     static Context wrap(Context base) {
         return apply(base, false);

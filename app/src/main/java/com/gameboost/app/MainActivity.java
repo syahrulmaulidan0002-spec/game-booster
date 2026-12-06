@@ -61,8 +61,11 @@ public class MainActivity extends Activity {
     private final Handler handler = new Handler(Looper.getMainLooper());
 
     private ListView list;
-    private RingView ringRam;
-    private BatteryView mainBattery;
+    private TextView tvRamPct, tvTempSub, tvBattSub, tvGreeting;
+    private MiniBar barRam, barTemp, barBatt;
+    private ScoreRingView heroRing;
+    private ImageView icTheme;
+    private boolean createdDark;
     private ImageView heroIcon;
     private LinearLayout gamesRow;
     private View cardRestore;
@@ -107,19 +110,27 @@ public class MainActivity extends Activity {
             });
         }
 
+        createdDark = Tone.dark;
         list = findViewById(R.id.list);
         ((LinearLayout) findViewById(R.id.rootMain)).addView(Ui.tabBar(this, Ui.TAB_HOME));
-        btnMain = findViewById(R.id.btnMain);
-        tvSelected = findViewById(R.id.tvSelected);
 
         View header = getLayoutInflater().inflate(R.layout.header_main, list, false);
         list.addHeaderView(header, null, false);
 
-        ringRam = header.findViewById(R.id.ringRam);
+        btnMain = header.findViewById(R.id.btnMain);
+        tvSelected = header.findViewById(R.id.tvSelected);
+        heroRing = header.findViewById(R.id.heroRing);
+        tvRamPct = header.findViewById(R.id.tvRamPct);
+        tvTempSub = header.findViewById(R.id.tvTempSub);
+        tvBattSub = header.findViewById(R.id.tvBattSub);
+        barRam = header.findViewById(R.id.barRam);
+        barTemp = header.findViewById(R.id.barTemp);
+        barBatt = header.findViewById(R.id.barBatt);
+        tvGreeting = header.findViewById(R.id.tvGreeting);
+        icTheme = header.findViewById(R.id.icTheme);
         tvRamDetail = header.findViewById(R.id.tvRamDetail);
         tvTemp = header.findViewById(R.id.tvTemp);
         tvBatt = header.findViewById(R.id.tvBatt);
-        mainBattery = header.findViewById(R.id.mainBattery);
         tvCount = header.findViewById(R.id.tvCount);
         tvMineCount = header.findViewById(R.id.tvMineCount);
         heroIcon = header.findViewById(R.id.heroIcon);
@@ -141,6 +152,14 @@ public class MainActivity extends Activity {
         setupCreator(header);
 
         header.findViewById(R.id.btnSettings).setOnClickListener(v -> openSettings());
+        icTheme.setImageResource(Tone.dark ? R.drawable.ic_sun : R.drawable.ic_moon);
+        header.findViewById(R.id.btnTheme).setOnClickListener(v -> {
+            prefs.edit().putInt(Tone.KEY, Tone.dark ? 1 : 2).apply();   // dari gelap ke terang, atau sebaliknya
+            recreate();
+        });
+        int hr = java.util.Calendar.getInstance().get(java.util.Calendar.HOUR_OF_DAY);
+        tvGreeting.setText(hr < 4 ? "Selamat malam" : hr < 11 ? "Selamat pagi" : hr < 15 ? "Selamat siang"
+                : hr < 18 ? "Selamat sore" : "Selamat malam");
         heroStatus.setOnClickListener(v -> openSettings());
         header.findViewById(R.id.rowShizuku).setOnClickListener(v -> openGuide());
         header.findViewById(R.id.rowRestore).setOnClickListener(v -> restoreAll());
@@ -183,6 +202,10 @@ public class MainActivity extends Activity {
     @Override
     protected void onResume() {
         super.onResume();
+        if (Tone.wantDark(getApplicationContext()) != createdDark) {
+            recreate();   // tema diganti dari Pengaturan: bangun ulang beranda
+            return;
+        }
         homeLoadAt = 0;
         GameService.syncWatch(this);
         updateHeroStatus();
@@ -287,21 +310,49 @@ public class MainActivity extends Activity {
 
     private void fillCarousel() {
         gamesRow.removeAllViews();
+        float dp = getResources().getDisplayMetrics().density;
+        boolean first = true;
         for (final GameItem g : mine) {
-            View v = getLayoutInflater().inflate(R.layout.item_game_card, gamesRow, false);
+            if (!first) {
+                View line = new View(this);
+                line.setBackgroundColor(Ui.ov(0x1A));
+                LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT, Math.max(1, Math.round(0.5f * dp)));
+                lp.setMarginStart(Math.round(70 * dp));
+                gamesRow.addView(line, lp);
+            }
+            first = false;
+            boolean sel = g.pkg.equals(selectedPkg);
+            View v = getLayoutInflater().inflate(R.layout.item_game_row, gamesRow, false);
             ((ImageView) v.findViewById(R.id.cardIcon)).setImageDrawable(g.icon);
             ((TextView) v.findViewById(R.id.cardName)).setText(g.label);
-            v.findViewById(R.id.cardBox).setBackgroundResource(g.pkg.equals(selectedPkg)
-                    ? R.drawable.bg_game_card_sel : R.drawable.bg_game_card);
+            TextView meta = v.findViewById(R.id.cardMeta);
+            meta.setText(sel ? "Dipilih" : (g.isGame ? "Game terdeteksi" : "Ketuk untuk memilih"));
+            meta.setTextColor(sel ? Ui.BLUE : Ui.MUTED);
+            ImageView ck = v.findViewById(R.id.cardCheck);
+            if (sel) {
+                ck.setBackground(Ui.fill(this, Ui.BLUE, 12));
+                int pad = Math.round(5 * dp);
+                ck.setPadding(pad, pad, pad, pad);
+                ck.setImageResource(R.drawable.ic_check);
+                ck.setColorFilter(0xFFFFFFFF);
+                v.setBackgroundColor(0x140A84FF);
+            } else {
+                android.graphics.drawable.GradientDrawable ring = new android.graphics.drawable.GradientDrawable();
+                ring.setShape(android.graphics.drawable.GradientDrawable.OVAL);
+                ring.setStroke(Math.round(2 * dp), Ui.ov(0x4D));
+                ck.setBackground(ring);
+                ck.setImageDrawable(null);
+            }
             v.setOnClickListener(x -> select(g.pkg));
             v.setOnLongClickListener(x -> {
                 removeFromMine(g);
                 return true;
             });
-            Motion.press(v);
             gamesRow.addView(v);
         }
         tvNoGames.setVisibility(mine.isEmpty() ? View.VISIBLE : View.GONE);
+        gamesRow.setVisibility(mine.isEmpty() ? View.GONE : View.VISIBLE);
     }
 
     private void select(String pkg) {
@@ -620,19 +671,23 @@ public class MainActivity extends Activity {
         SysInfo.Batt b = SysInfo.battery(this);
 
         int rc = r.usedPct >= 88 ? R.color.danger : (r.usedPct >= 75 ? R.color.warn : R.color.ok);
-        ringRam.setValue(r.usedPct, SysInfo.color(this, rc));
+        tvRamPct.setText(r.usedPct + "%");
+        barRam.set(r.usedPct, SysInfo.color(this, rc));
         tvRamDetail.setText(String.format(Locale.US, "%d / %d MB", r.usedMb, r.totalMb));
 
+        int tc = b.tempC >= 43f ? R.color.danger : (b.tempC >= 40f ? R.color.warn : R.color.ok);
         tvTemp.setText(String.format(Locale.US, "%.1f°C", b.tempC));
-        tvTemp.setTextColor(SysInfo.color(this,
-                b.tempC >= 43f ? R.color.danger : (b.tempC >= 40f ? R.color.warn : R.color.text)));
+        barTemp.set(Math.round(b.tempC / 50f * 100f), SysInfo.color(this, tc));
+        tvTempSub.setText(b.tempC >= 43f ? "Panas" : (b.tempC >= 40f ? "Hangat" : "Normal"));
+
+        int bc = b.level <= 15 && !b.charging ? R.color.danger : (b.level <= 30 && !b.charging ? R.color.warn : R.color.ok);
         tvBatt.setText(String.format(Locale.US, "%d%%", b.level));
-        if (b.charging) Icons.end(tvBatt, R.drawable.ic_bolt, 13, SysInfo.color(this, R.color.ok));
-        else Icons.clear(tvBatt);
+        barBatt.set(b.level, SysInfo.color(this, bc));
+        tvBattSub.setText(b.charging ? "Mengisi daya" : "Tidak mengisi");
+
         ReadinessScore.Result rs = ReadinessScore.compute(this);
         heroScore.setText("Kesiapan " + rs.score + "/100");
-        heroScore.setTextColor(SysInfo.color(this, rs.colorRes));
-        mainBattery.setLevel(b.level, b.charging);
+        heroRing.set(rs.score, SysInfo.color(this, rs.colorRes));
     }
 
     private void updateBottom() {

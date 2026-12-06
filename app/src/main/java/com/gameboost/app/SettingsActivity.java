@@ -96,6 +96,7 @@ public class SettingsActivity extends Activity {
 
     private final Handler ui = new Handler(Looper.getMainLooper());
     private View previewRoot;
+    private SparkView previewFps;
     private SparkView[] previewSparks;
     private TextView[] previewVals;
     private int previewTick = 0;
@@ -114,6 +115,7 @@ public class SettingsActivity extends Activity {
                 previewSparks[i].push(Math.max(0f, v[i]));
                 previewVals[i].setText(txt[i]);
             }
+            if (previewFps != null) previewFps.push((float) (58 + 3 * Math.sin(t * 1.3) + 1.5 * Math.sin(t * 3.7)));
             ui.postDelayed(this, 1300);
         }
     };
@@ -206,6 +208,9 @@ public class SettingsActivity extends Activity {
                 PanelStyle.addCell(r1, "GPU", 0xFFBF5AF2, 100f, 1f),
                 PanelStyle.addCell(r2, "RAM", 0xFF30D158, 100f, 1f),
                 PanelStyle.addCell(r2, "INTERNET", 0xFFFF9F0A, 0f, 64f)};
+        previewFps = pr.findViewById(R.id.fpsSpark);
+        previewFps.setColor(0xFF30D158);
+        previewFps.setFixedMax(70f, 1f);
         previewSparks = new SparkView[4];
         previewVals = new TextView[4];
         for (int i = 0; i < 4; i++) {

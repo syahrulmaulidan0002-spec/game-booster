@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Panel mengambang v4: gagang kaca tanpa baterai; kartu berisi ring FPS, grafik 2 x 2, dok tombol. -->
+<!-- Panel mengambang v5: gagang, kartu berisi ring FPS, grafik FPS 30 detik, empat baris metrik, dok tombol berlabel. -->
 <com.gameboost.app.ScaleFrame xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="wrap_content"
     android:layout_height="wrap_content">
@@ -34,7 +34,7 @@
         android:layout_height="wrap_content"
         android:background="@drawable/bg_overlay_card"
         android:orientation="vertical"
-        android:padding="12dp"
+        android:padding="14dp"
         android:visibility="gone">
 
         <!-- Judul + LIVE + tutup -->
@@ -245,24 +245,54 @@
             </LinearLayout>
         </LinearLayout>
 
-        <!-- Grafik 2 x 2 (CPU, GPU / RAM, Internet) -->
+        <!-- Grafik FPS 30 detik terakhir -->
+        <com.gameboost.app.SparkView
+            android:id="@+id/fpsSpark"
+            android:layout_width="match_parent"
+            android:layout_height="34dp"
+            android:layout_marginTop="8dp" />
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="2dp"
+            android:orientation="horizontal">
+
+            <TextView
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:text="30 detik lalu"
+                android:textColor="#80FFFFFF"
+                android:textSize="9.5sp" />
+
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="sekarang"
+                android:textColor="#80FFFFFF"
+                android:textSize="9.5sp" />
+        </LinearLayout>
+
+        <View
+            android:layout_width="match_parent"
+            android:layout_height="1dp"
+            android:layout_marginTop="10dp"
+            android:background="#14FFFFFF" />
+
+        <!-- Metrik: CPU, GPU, RAM, internet, satu baris tiap metrik -->
         <LinearLayout
             android:id="@+id/gridRow1"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginStart="-3dp"
-            android:layout_marginTop="6dp"
-            android:layout_marginEnd="-3dp"
-            android:orientation="horizontal" />
+            android:layout_marginTop="4dp"
+            android:orientation="vertical" />
 
         <LinearLayout
             android:id="@+id/gridRow2"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginStart="-3dp"
-            android:layout_marginTop="6dp"
-            android:layout_marginEnd="-3dp"
-            android:orientation="horizontal" />
+            android:orientation="vertical" />
 
         <!-- Status internet (satu baris) -->
         <LinearLayout
@@ -308,29 +338,33 @@
             android:textSize="12sp"
             android:visibility="gone" />
 
-        <!-- Dok tombol: rekam (kapsul) + foto, bersihkan, selesai (bulat) -->
+        <!-- Dok tombol: rekam, foto, bersihkan, selesai; ikon di atas, label di bawah -->
         <LinearLayout
             android:id="@+id/dock"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginTop="10dp"
+            android:layout_marginStart="-3dp"
+            android:layout_marginTop="12dp"
+            android:layout_marginEnd="-3dp"
             android:gravity="center_vertical"
             android:orientation="horizontal">
 
             <LinearLayout
                 android:id="@+id/btnRec"
                 android:layout_width="0dp"
-                android:layout_height="44dp"
+                android:layout_height="54dp"
+                android:layout_marginStart="3dp"
+                android:layout_marginEnd="3dp"
                 android:layout_weight="1"
                 android:clickable="true"
                 android:gravity="center"
-                android:orientation="horizontal">
+                android:orientation="vertical">
 
                 <ImageView
                     android:id="@+id/icRec"
-                    android:layout_width="18dp"
-                    android:layout_height="18dp"
-                    android:contentDescription="@null"
+                    android:layout_width="20dp"
+                    android:layout_height="20dp"
+                    android:contentDescription="Rekam layar"
                     android:src="@drawable/ic_record"
                     android:tint="#FF453A" />
 
@@ -338,35 +372,35 @@
                     android:id="@+id/tvRec"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:layout_marginStart="8dp"
+                    android:layout_marginTop="4dp"
                     android:fontFamily="sans-serif-medium"
+                    android:singleLine="true"
                     android:text="Rekam"
-                    android:textColor="#FFFFFFFF"
-                    android:textSize="13sp" />
+                    android:textColor="#E6FFFFFF"
+                    android:textSize="10.5sp" />
 
                 <TextView
                     android:id="@+id/tvRecStop"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:layout_marginStart="6dp"
                     android:text="Berhenti"
-                    android:textColor="#CCFFFFFF"
-                    android:textSize="11.5sp"
                     android:visibility="gone" />
             </LinearLayout>
 
             <LinearLayout
                 android:id="@+id/btnShot"
-                android:layout_width="44dp"
-                android:layout_height="44dp"
-                android:layout_marginStart="8dp"
+                android:layout_width="0dp"
+                android:layout_height="54dp"
+                android:layout_marginStart="3dp"
+                android:layout_marginEnd="3dp"
+                android:layout_weight="1"
                 android:clickable="true"
                 android:gravity="center"
                 android:orientation="vertical">
 
                 <ImageView
-                    android:layout_width="18dp"
-                    android:layout_height="18dp"
+                    android:layout_width="20dp"
+                    android:layout_height="20dp"
                     android:contentDescription="Foto layar"
                     android:src="@drawable/ic_camera"
                     android:tint="#FFFFFF" />
@@ -375,22 +409,28 @@
                     android:id="@+id/tvShot"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
+                    android:layout_marginTop="4dp"
+                    android:fontFamily="sans-serif-medium"
+                    android:singleLine="true"
                     android:text="Foto"
-                    android:visibility="gone" />
+                    android:textColor="#E6FFFFFF"
+                    android:textSize="10.5sp" />
             </LinearLayout>
 
             <LinearLayout
                 android:id="@+id/btnClean"
-                android:layout_width="44dp"
-                android:layout_height="44dp"
-                android:layout_marginStart="8dp"
+                android:layout_width="0dp"
+                android:layout_height="54dp"
+                android:layout_marginStart="3dp"
+                android:layout_marginEnd="3dp"
+                android:layout_weight="1"
                 android:clickable="true"
                 android:gravity="center"
                 android:orientation="vertical">
 
                 <ImageView
-                    android:layout_width="18dp"
-                    android:layout_height="18dp"
+                    android:layout_width="20dp"
+                    android:layout_height="20dp"
                     android:contentDescription="Bersihkan RAM"
                     android:src="@drawable/ic_broom"
                     android:tint="#64D2FF" />
@@ -399,22 +439,28 @@
                     android:id="@+id/tvClean"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
+                    android:layout_marginTop="4dp"
+                    android:fontFamily="sans-serif-medium"
+                    android:singleLine="true"
                     android:text="Bersihkan"
-                    android:visibility="gone" />
+                    android:textColor="#E6FFFFFF"
+                    android:textSize="10.5sp" />
             </LinearLayout>
 
             <LinearLayout
                 android:id="@+id/btnStop"
-                android:layout_width="44dp"
-                android:layout_height="44dp"
-                android:layout_marginStart="8dp"
+                android:layout_width="0dp"
+                android:layout_height="54dp"
+                android:layout_marginStart="3dp"
+                android:layout_marginEnd="3dp"
+                android:layout_weight="1"
                 android:clickable="true"
                 android:gravity="center"
                 android:orientation="vertical">
 
                 <ImageView
-                    android:layout_width="18dp"
-                    android:layout_height="18dp"
+                    android:layout_width="20dp"
+                    android:layout_height="20dp"
                     android:contentDescription="Selesai"
                     android:src="@drawable/ic_xmark"
                     android:tint="#FF453A" />
@@ -423,8 +469,12 @@
                     android:id="@+id/tvStop"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
+                    android:layout_marginTop="4dp"
+                    android:fontFamily="sans-serif-medium"
+                    android:singleLine="true"
                     android:text="Selesai"
-                    android:visibility="gone" />
+                    android:textColor="#E6FFFFFF"
+                    android:textSize="10.5sp" />
             </LinearLayout>
         </LinearLayout>
     </LinearLayout>
