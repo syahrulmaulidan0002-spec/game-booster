@@ -73,7 +73,7 @@ public class GameService extends Service {
     private static final int NOTIF_SUMMARY_ID = 8;
     private static final int NOTIF_BREAK_ID = 9;
     private static final int NOTIF_SHOT_ID = 10;   // 10 = screenshot, 11 = rekaman
-    private static final int CARD_W_PORTRAIT_DP = 288, CARD_W_LAND_DP = 304;
+    private static final int CARD_W_PORTRAIT_DP = 316, CARD_W_LAND_DP = 328;
     private int cardWDp = CARD_W_PORTRAIT_DP;
     private static final long AUTO_HIDE_MS = 12000;
     private static final long FIRST_HIDE_MS = 6000;
@@ -94,7 +94,6 @@ public class GameService extends Service {
     private ImageView icCollapse;
     private FpsRing ringFps;
     private SparkView fpsSpark;
-    private BatteryView battery;
     private TextView tvNetGame, tvNetLabel, tvRecStop;
     private NetProbe.Monitor netMon;
     private TextView tvGame;
@@ -106,7 +105,7 @@ public class GameService extends Service {
     private WifiManager.WifiLock wifiLock;
     private ImageView icNetFocus;
     private TextView tvNetFocus;
-    private TextView tvTemp, tvHint, tvToast, tvClean, tvFps;
+    private TextView tvTemp, tvHint, tvBatt, tvToast, tvClean, tvFps;
     private volatile int lastFps = -1;
     private final Metric[] metrics = new Metric[4];     // CPU, GPU, RAM, Internet
     private static final int M_CPU = 0, M_GPU = 1, M_RAM = 2, M_NET = 3;
@@ -867,7 +866,6 @@ public class GameService extends Service {
         ringFps = root.findViewById(R.id.fpsRing);
         fpsSpark = root.findViewById(R.id.fpsSpark);
         if (fpsSpark != null) { fpsSpark.setColor(PanelStyle.accent(this)); fpsSpark.setFixedMax(70f, 1f); }
-        battery = root.findViewById(R.id.battery);
         tvNetGame = root.findViewById(R.id.tvNetGame);
         tvNetLabel = root.findViewById(R.id.tvNetLabel);
         tvRecStop = root.findViewById(R.id.tvRecStop);
@@ -878,6 +876,7 @@ public class GameService extends Service {
         tvNetFocus = root.findViewById(R.id.tvNetFocus);
         tvTemp = root.findViewById(R.id.tvTemp);
         tvHint = root.findViewById(R.id.tvHint);
+        tvBatt = root.findViewById(R.id.tvBatt);
         tvFps = root.findViewById(R.id.tvFps);
         tvToast = root.findViewById(R.id.tvToast);
         tvClean = root.findViewById(R.id.tvClean);
@@ -1538,10 +1537,6 @@ public class GameService extends Service {
     /** Suhu (dari baterai) diperbarui saat level/suhu berubah; ikon baterai sudah tidak dipakai. */
     private void updateBattery() {
         if (root == null) return;
-        if (battery != null) {
-            SysInfo.Batt b = SysInfo.battery(this);
-            battery.setLevel(b.level, b.charging);
-        }
         updateTemp();
     }
 
@@ -1550,7 +1545,7 @@ public class GameService extends Service {
         tvTemp.setText(String.format(Locale.US, "%.1f°C", b.tempC));
         tvTemp.setTextColor(0xFFFFFFFF);
         tvHint.setText(b.tempC >= 43f ? "Panas" : (b.tempC >= 40f ? "Hangat" : "Stabil"));
-        tvHint.setTextColor(0xFFFFFFFF);
+        if (tvBatt != null) tvBatt.setText(b.level + "%");
     }
 
     /** Gagang bernapas pelan dan sesekali bergeser sedikit ke dalam supaya mudah ditemukan. */
@@ -1582,11 +1577,11 @@ public class GameService extends Service {
         card.getLayoutParams().width = dp(cardWDp);
         card.requestLayout();
         View ring = root.findViewById(R.id.fpsRing);
-        ring.getLayoutParams().width = dp(land ? 60 : 88);
-        ring.getLayoutParams().height = dp(land ? 60 : 88);
+        ring.getLayoutParams().width = dp(land ? 80 : 116);
+        ring.getLayoutParams().height = dp(land ? 80 : 116);
         ring.requestLayout();
         View hero = root.findViewById(R.id.heroCard);
-        hero.setPadding(dp(12), dp(land ? 10 : 12), dp(12), dp(land ? 10 : 12));
+        hero.setPadding(0, dp(land ? 6 : 10), 0, dp(land ? 2 : 4));
         for (Metric m : metrics) {
             if (m == null) continue;
             ((View) m.spark.getParent()).setPadding(0, dp(land ? 1 : 2), 0, dp(land ? 1 : 2));

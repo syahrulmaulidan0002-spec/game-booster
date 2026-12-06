@@ -209,18 +209,9 @@ public class SparkView extends View {
             canvas.drawLine(0, gy, w, gy, grid);
         }
         if (!build(0, t, w, h, max)) return;
-        float endX = ptX[WIN - 1], endY = ptY[WIN - 1];
         canvas.drawPath(area, fill);
         canvas.drawPath(path, glow);
         canvas.drawPath(path, line);
-
-        // Titik terang berdenyut di data terbaru
-        float pulse = (float) (Math.sin(now / 350.0) * 0.5 + 0.5);
-        int rgb = color & 0x00FFFFFF;
-        dot.setColor((((int) (0x55 * (1f - pulse))) << 24) | rgb);
-        canvas.drawCircle(endX, endY, (3f + 4f * pulse) * d, dot);
-        dot.setColor(0xFFFFFFFF);
-        canvas.drawCircle(endX, endY, 2.2f * d, dot);
 
         postInvalidateDelayed(FRAME_MS);
     }

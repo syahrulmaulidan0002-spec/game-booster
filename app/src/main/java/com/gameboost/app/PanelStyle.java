@@ -46,6 +46,8 @@ final class PanelStyle {
     private static void tint(View v, int accent) {
         if (v instanceof android.widget.ImageView) {
             ((android.widget.ImageView) v).setImageTintList(android.content.res.ColorStateList.valueOf(accent));
+        } else if (v instanceof LiveDot) {
+            ((LiveDot) v).setAccent(accent);
         } else if (v instanceof SparkView) {
             ((SparkView) v).setColor(accent);
         } else if (v instanceof FpsRing) {
@@ -72,7 +74,7 @@ final class PanelStyle {
 
     private static Drawable tile(Context c, int o, float r) {
         float a = o / 100f;
-        return new GlassDrawable(c, r, 0xFFFFFF, 0.05f + 0.13f * a, 0.8f);
+        return new GlassDrawable(c, r, 0xFFFFFF, 0.07f, 0.8f);
     }
 
     private static Drawable pressable(Context c, Drawable content) {
@@ -88,8 +90,8 @@ final class PanelStyle {
 
     /** Tombol rekam: kaca kemerahan saat merekam, kaca biasa saat diam. */
     static Drawable recButton(Context c, boolean recording, int o) {
-        if (!recording) return pressable(c, new GlassDrawable(c, 16, 0xFF453A, 0.16f + 0.1f * (o / 100f), 1f), 16);
-        return pressable(c, new GlassDrawable(c, 16, 0xFF453A, 0.42f, 1f), 16);
+        if (!recording) return pressable(c, new GlassDrawable(c, 16, 0xFFFFFF, 0.07f, 1f), 16);
+        return pressable(c, new GlassDrawable(c, 16, accent(c) & 0xFFFFFF, 0.28f, 1f), 16);
     }
 
     /** Pasang kaca ke kartu, kotak grafik, pil, dan tombol. Aman dipanggil berulang. */
@@ -100,12 +102,29 @@ final class PanelStyle {
         if (card != null) {
             int padL = card.getPaddingLeft(), padT = card.getPaddingTop();
             int padR = card.getPaddingRight(), padB = card.getPaddingBottom();
-            card.setBackground(new GlassDrawable(c, 30, 0x0B0E18, 0.34f + 0.54f * a, 1f, edgeColors(c)));
+            card.setBackground(new GlassDrawable(c, 22, 0x0E1017, 0.95f, 1f, edgeColors(c)));
             card.setPadding(padL, padT, padR, padB);
         }
         View hero = root.findViewById(R.id.heroCard);
         if (hero != null) hero.setBackground(null);
         tint(root, accent(c));
+        int ac = accent(c) & 0xFFFFFF;
+        float dd = c.getResources().getDisplayMetrics().density;
+        View shield = root.findViewById(R.id.tileShield);
+        if (shield != null) {
+            GradientDrawable t = new GradientDrawable();
+            t.setColor(0x14FFFFFF);
+            t.setCornerRadius(10 * dd);
+            t.setStroke(Math.round(dd), 0x66000000 | ac);
+            shield.setBackground(t);
+        }
+        View chip = root.findViewById(R.id.tvHint);
+        if (chip != null) {
+            GradientDrawable t = new GradientDrawable();
+            t.setColor(0x4D000000 | ac);
+            t.setCornerRadius(100 * dd);
+            chip.setBackground(t);
+        }
         View bar = root.findViewById(R.id.handleBar);
         if (bar != null) {
             int[] ec = edgeColors(c);

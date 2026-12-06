@@ -30,7 +30,7 @@
 
     <LinearLayout
         android:id="@+id/card"
-        android:layout_width="288dp"
+        android:layout_width="316dp"
         android:layout_height="wrap_content"
         android:background="@drawable/bg_overlay_card"
         android:orientation="vertical"
@@ -45,52 +45,60 @@
             android:gravity="center_vertical"
             android:orientation="horizontal">
 
-            <TextView
-                android:id="@+id/tvGame"
-                android:layout_width="0dp"
-                android:layout_height="wrap_content"
-                android:layout_weight="1"
-                android:ellipsize="end"
-                android:fontFamily="sans-serif-medium"
-                android:paddingStart="4dp"
-                android:singleLine="true"
-                android:text="Mode game"
-                android:textColor="#F2FFFFFF"
-                android:textSize="13.5sp"
-                android:textStyle="bold" />
+            <FrameLayout
+                android:id="@+id/tileShield"
+                android:layout_width="34dp"
+                android:layout_height="34dp">
+
+                <ImageView
+                    android:layout_width="18dp"
+                    android:layout_height="18dp"
+                    android:layout_gravity="center"
+                    android:contentDescription="@null"
+                    android:src="@drawable/ic_shield"
+                    android:tint="#0A84FF" />
+            </FrameLayout>
 
             <LinearLayout
-                android:layout_width="wrap_content"
+                android:layout_width="0dp"
                 android:layout_height="wrap_content"
-                android:layout_marginEnd="8dp"
-                android:background="@drawable/bg_live_badge"
-                android:gravity="center_vertical"
-                android:orientation="horizontal"
-                android:paddingStart="8dp"
-                android:paddingTop="3dp"
-                android:paddingEnd="8dp"
-                android:paddingBottom="3dp">
-
-                <com.gameboost.app.LiveDot
-                    android:layout_width="8dp"
-                    android:layout_height="8dp" />
+                android:layout_marginStart="10dp"
+                android:layout_weight="1"
+                android:orientation="vertical">
 
                 <TextView
+                    android:id="@+id/tvGame"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:ellipsize="end"
+                    android:fontFamily="sans-serif-medium"
+                    android:singleLine="true"
+                    android:text="Mode game"
+                    android:textColor="#FFFFFF"
+                    android:textSize="14sp"
+                    android:textStyle="bold" />
+
+                <LinearLayout
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:layout_marginStart="4dp"
-                    android:fontFamily="sans-serif-medium"
-                    android:letterSpacing="0.08"
-                    android:text="LIVE"
-                    android:textColor="@color/ok"
-                    android:textSize="9.5sp" />
-            </LinearLayout>
+                    android:layout_marginTop="2dp"
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal">
 
-            <com.gameboost.app.BatteryView
-                android:id="@+id/battery"
-                android:layout_width="26dp"
-                android:layout_height="13dp"
-                android:layout_marginEnd="8dp" />
+                    <com.gameboost.app.LiveDot
+                        android:layout_width="10dp"
+                        android:layout_height="10dp" />
+
+                    <TextView
+                        android:id="@+id/tvLive"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginStart="4dp"
+                        android:text="LIVE"
+                        android:textColor="#9AA3B5"
+                        android:textSize="11sp" />
+                </LinearLayout>
+            </LinearLayout>
 
             <FrameLayout
                 android:id="@+id/btnCollapse"
@@ -122,19 +130,33 @@
 
             <com.gameboost.app.FpsRing
                 android:id="@+id/fpsRing"
-                android:layout_width="88dp"
-                android:layout_height="88dp" />
+                android:layout_width="116dp"
+                android:layout_height="116dp" />
 
             <LinearLayout
                 android:layout_width="0dp"
                 android:layout_height="wrap_content"
-                android:layout_marginStart="10dp"
+                android:layout_marginStart="18dp"
                 android:layout_weight="1"
                 android:orientation="vertical">
+
+                <TextView
+                    android:id="@+id/tvHint"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:fontFamily="sans-serif-medium"
+                    android:paddingStart="10dp"
+                    android:paddingTop="3dp"
+                    android:paddingEnd="10dp"
+                    android:paddingBottom="3dp"
+                    android:text="Stabil"
+                    android:textColor="#FFFFFF"
+                    android:textSize="11sp" />
 
                 <LinearLayout
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
+                    android:layout_marginTop="8dp"
                     android:gravity="center_vertical"
                     android:orientation="horizontal">
 
@@ -143,7 +165,7 @@
                         android:layout_height="12dp"
                         android:contentDescription="@null"
                         android:src="@drawable/ic_thermo"
-                        android:tint="@color/warn" />
+                        android:tint="#0A84FF" />
 
                     <TextView
                         android:layout_width="0dp"
@@ -176,7 +198,7 @@
                         android:layout_height="12dp"
                         android:contentDescription="@null"
                         android:src="@drawable/ic_wifi"
-                        android:tint="@color/ok" />
+                        android:tint="#0A84FF" />
 
                     <TextView
                         android:layout_width="0dp"
@@ -197,7 +219,7 @@
                         android:fontFamily="sans-serif-medium"
                         android:maxLines="1"
                         android:text="…"
-                        android:textColor="@color/ok"
+                        android:textColor="#FFFFFF"
                         android:textSize="12.5sp" />
                 </LinearLayout>
 
@@ -212,25 +234,25 @@
                         android:layout_width="12dp"
                         android:layout_height="12dp"
                         android:contentDescription="@null"
-                        android:src="@drawable/ic_bolt"
-                        android:tint="@color/ok" />
+                        android:src="@drawable/ic_battery"
+                        android:tint="#0A84FF" />
 
                     <TextView
                         android:layout_width="0dp"
                         android:layout_height="wrap_content"
                         android:layout_marginStart="6dp"
                         android:layout_weight="1"
-                        android:text="Status"
+                        android:text="Baterai"
                         android:textColor="#A6FFFFFF"
                         android:textSize="11sp" />
 
                     <TextView
-                        android:id="@+id/tvHint"
+                        android:id="@+id/tvBatt"
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
                         android:fontFamily="sans-serif-medium"
-                        android:text="Stabil"
-                        android:textColor="@color/ok"
+                        android:text="--"
+                        android:textColor="#FFFFFF"
                         android:textSize="12.5sp" />
                 </LinearLayout>
 
@@ -249,8 +271,8 @@
         <com.gameboost.app.SparkView
             android:id="@+id/fpsSpark"
             android:layout_width="match_parent"
-            android:layout_height="34dp"
-            android:layout_marginTop="8dp" />
+            android:layout_height="40dp"
+            android:layout_marginTop="12dp" />
 
         <LinearLayout
             android:layout_width="match_parent"
@@ -334,7 +356,7 @@
             android:layout_height="wrap_content"
             android:layout_marginStart="4dp"
             android:layout_marginTop="6dp"
-            android:textColor="@color/ok"
+            android:textColor="#FFFFFF"
             android:textSize="12sp"
             android:visibility="gone" />
 
@@ -352,7 +374,7 @@
             <LinearLayout
                 android:id="@+id/btnRec"
                 android:layout_width="0dp"
-                android:layout_height="54dp"
+                android:layout_height="52dp"
                 android:layout_marginStart="3dp"
                 android:layout_marginEnd="3dp"
                 android:layout_weight="1"
@@ -366,7 +388,7 @@
                     android:layout_height="20dp"
                     android:contentDescription="Rekam layar"
                     android:src="@drawable/ic_record"
-                    android:tint="#FF453A" />
+                    android:tint="#0A84FF" />
 
                 <TextView
                     android:id="@+id/tvRec"
@@ -390,7 +412,7 @@
             <LinearLayout
                 android:id="@+id/btnShot"
                 android:layout_width="0dp"
-                android:layout_height="54dp"
+                android:layout_height="52dp"
                 android:layout_marginStart="3dp"
                 android:layout_marginEnd="3dp"
                 android:layout_weight="1"
@@ -420,7 +442,7 @@
             <LinearLayout
                 android:id="@+id/btnClean"
                 android:layout_width="0dp"
-                android:layout_height="54dp"
+                android:layout_height="52dp"
                 android:layout_marginStart="3dp"
                 android:layout_marginEnd="3dp"
                 android:layout_weight="1"
@@ -433,7 +455,7 @@
                     android:layout_height="20dp"
                     android:contentDescription="Bersihkan RAM"
                     android:src="@drawable/ic_broom"
-                    android:tint="#64D2FF" />
+                    android:tint="#0A84FF" />
 
                 <TextView
                     android:id="@+id/tvClean"
@@ -450,7 +472,7 @@
             <LinearLayout
                 android:id="@+id/btnStop"
                 android:layout_width="0dp"
-                android:layout_height="54dp"
+                android:layout_height="52dp"
                 android:layout_marginStart="3dp"
                 android:layout_marginEnd="3dp"
                 android:layout_weight="1"
@@ -463,7 +485,7 @@
                     android:layout_height="20dp"
                     android:contentDescription="Selesai"
                     android:src="@drawable/ic_xmark"
-                    android:tint="#FF453A" />
+                    android:tint="#0A84FF" />
 
                 <TextView
                     android:id="@+id/tvStop"

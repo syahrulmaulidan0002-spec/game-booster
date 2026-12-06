@@ -27,6 +27,12 @@ public class LiveDot extends View {
         ring.setStrokeWidth(1.2f * c.getResources().getDisplayMetrics().density);
     }
 
+    void setAccent(int c) {
+        dot.setColor(c);
+        ring.setColor(c);
+        invalidate();
+    }
+
     @Override
     public void onVisibilityAggregated(boolean visible) {
         super.onVisibilityAggregated(visible);

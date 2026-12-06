@@ -58,11 +58,11 @@ public class FpsRing extends View {
     protected void onSizeChanged(int w, int h, int ow, int oh) {
         float s = Math.min(w, h);
         float pad = s * 0.094f;
-        float sw = s * 0.073f;
+        float sw = s * 0.078f;
         track.setStrokeWidth(sw);
         arc.setStrokeWidth(sw);
         glow.setStrokeWidth(sw * 1.7f);
-        num.setTextSize(s * 0.335f);
+        num.setTextSize(s * 0.345f);
         lab.setTextSize(Math.max(7f * d, s * 0.099f));
         k = s;
         float l = (w - s) / 2f + pad, t = (h - s) / 2f + pad;
