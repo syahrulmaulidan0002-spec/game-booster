@@ -1509,7 +1509,7 @@ public class GameService extends Service {
                     break;
                 default:
                     val = "…";
-                    color = SysInfo.color(this, R.color.muted);
+                    color = SysInfo.color(this, R.color.panel_muted);
                     break;
             }
         }
@@ -1526,7 +1526,7 @@ public class GameService extends Service {
         else if (netFocus) text = "Internet latar belakang diputus";
         else if (wifi) text = "Wi-Fi latensi rendah (tanpa Shizuku)";
         else text = "Internet latar belakang belum dibatasi";
-        int color = SysInfo.color(this, netFocus || wifi ? R.color.ok : R.color.muted);
+        int color = SysInfo.color(this, netFocus || wifi ? R.color.ok : R.color.panel_muted);
         tvNetFocus.setText(text);
         tvNetFocus.setTextColor(color);
         icNetFocus.setColorFilter(color);
@@ -1546,7 +1546,7 @@ public class GameService extends Service {
         SysInfo.Batt b = SysInfo.battery(this);
         tvTemp.setText(String.format(Locale.US, "%.1f°C", b.tempC));
         tvTemp.setTextColor(SysInfo.color(this, b.tempC >= 43f ? R.color.danger
-                : (b.tempC >= 40f ? R.color.warn : R.color.text)));
+                : (b.tempC >= 40f ? R.color.warn : R.color.panel_text)));
         tvHint.setText(b.tempC >= 43f ? "Panas" : (b.tempC >= 40f ? "Hangat" : "Stabil"));
         tvHint.setTextColor(SysInfo.color(this, b.tempC >= 43f ? R.color.danger
                 : (b.tempC >= 40f ? R.color.warn : R.color.ok)));

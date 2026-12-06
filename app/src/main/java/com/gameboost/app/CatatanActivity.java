@@ -47,6 +47,11 @@ public class CatatanActivity extends Activity {
     }
 
     @Override
+    protected void attachBaseContext(android.content.Context base) {
+        super.attachBaseContext(Tone.wrap(base));
+    }
+
+    @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         FrameLayout root = new FrameLayout(this);
@@ -166,7 +171,7 @@ public class CatatanActivity extends Activity {
     private View emptyState() {
         LinearLayout c = Ui.card(this, 22, 24);
         c.setGravity(Gravity.CENTER_HORIZONTAL);
-        TextView t = Ui.tv(this, "Belum ada catatan", 17, Ui.WHITE, true);
+        TextView t = Ui.tv(this, "Belum ada catatan", 17, Ui.TEXT, true);
         t.setGravity(Gravity.CENTER);
         c.addView(t);
         TextView s = Ui.tv(this, "Mainkan game dengan Mode Game aktif. Begitu kamu keluar dari game, "
@@ -180,16 +185,16 @@ public class CatatanActivity extends Activity {
 
     private View segmented() {
         LinearLayout seg = Ui.hbox(this);
-        seg.setBackground(Ui.fill(this, 0x1AFFFFFF, 12));
+        seg.setBackground(Ui.fill(this, Ui.ov(0x1A), 12));
         int p = Ui.dp(this, 3);
         seg.setPadding(p, p, p, p);
         int[] opts = {7, 30};
         for (int i = 0; i < opts.length; i++) {
             final int n = opts[i];
-            TextView t = Ui.tv(this, n + " hari", 14, n == days ? Ui.WHITE : Ui.MUTED, n == days);
+            TextView t = Ui.tv(this, n + " hari", 14, n == days ? Ui.TEXT : Ui.MUTED, n == days);
             t.setGravity(Gravity.CENTER);
             t.setClickable(true);
-            if (n == days) t.setBackground(Ui.fill(this, 0x40FFFFFF, 10));
+            if (n == days) t.setBackground(Ui.fill(this, Ui.ov(0x40), 10));
             t.setOnClickListener(v -> {
                 if (days == n) return;
                 days = n;
@@ -209,7 +214,7 @@ public class CatatanActivity extends Activity {
         card.addView(cap);
 
         LinearLayout row = Ui.hbox(this);
-        TextView big = Ui.tv(this, "", 34, Ui.WHITE, true);
+        TextView big = Ui.tv(this, "", 34, Ui.TEXT, true);
         big.setText(SessionLog.bigDuration(totalMs));
         row.addView(big);
         if (prevMs > 0) {
@@ -243,7 +248,7 @@ public class CatatanActivity extends Activity {
 
     private View shareCard(Map<String, Long> byGame, long totalMs) {
         LinearLayout card = Ui.card(this, 16, 24);
-        card.addView(Ui.tv(this, "Paling sering dimainkan", 15, Ui.WHITE, true));
+        card.addView(Ui.tv(this, "Paling sering dimainkan", 15, Ui.TEXT, true));
 
         List<Map.Entry<String, Long>> list = new ArrayList<>(byGame.entrySet());
         Collections.sort(list, new Comparator<Map.Entry<String, Long>>() {
@@ -269,7 +274,7 @@ public class CatatanActivity extends Activity {
         }
 
         LinearLayout bar = Ui.hbox(this);
-        bar.setBackground(Ui.fill(this, 0x14FFFFFF, 6));
+        bar.setBackground(Ui.fill(this, Ui.ov(0x14), 6));
         for (int i = 0; i < n; i++) {
             View seg = new View(this);
             seg.setBackground(Ui.fill(this, SHARE_COLORS[i], 6));
@@ -285,7 +290,7 @@ public class CatatanActivity extends Activity {
             View dot = new View(this);
             dot.setBackground(Ui.fill(this, SHARE_COLORS[i], 100));
             r.addView(dot, Ui.lp(Ui.dp(this, 9), Ui.dp(this, 9)));
-            TextView nm = Ui.tv(this, names[i], 14, Ui.WHITE, false);
+            TextView nm = Ui.tv(this, names[i], 14, Ui.TEXT, false);
             nm.setSingleLine(true);
             nm.setEllipsize(android.text.TextUtils.TruncateAt.END);
             nm.setPadding(Ui.dp(this, 10), 0, Ui.dp(this, 8), 0);
@@ -300,7 +305,7 @@ public class CatatanActivity extends Activity {
 
     private View sessionsBlock(List<SessionLog.Entry> list) {
         LinearLayout block = Ui.vbox(this);
-        TextView h = Ui.tv(this, "Sesi", 20, Ui.WHITE, true);
+        TextView h = Ui.tv(this, "Sesi", 20, Ui.TEXT, true);
         block.addView(h);
         if (list.isEmpty()) {
             TextView t = Ui.tv(this, "Tidak ada sesi dalam " + days + " hari terakhir.", 13, Ui.MUTED, false);
@@ -327,7 +332,7 @@ public class CatatanActivity extends Activity {
                         ViewGroup.LayoutParams.WRAP_CONTENT, 6, 0));
             } else if (group != null) {
                 View line = new View(this);
-                line.setBackgroundColor(0x1AFFFFFF);
+                line.setBackgroundColor(Ui.ov(0x1A));
                 LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,
                         Math.max(1, Ui.dp(this, 0.5f)));
                 lp.setMarginStart(Ui.dp(this, 66));
@@ -380,7 +385,7 @@ public class CatatanActivity extends Activity {
 
         LinearLayout mid = Ui.vbox(this);
         mid.setPadding(Ui.dp(this, 12), 0, Ui.dp(this, 8), 0);
-        TextView nm = Ui.tv(this, e.label.isEmpty() ? "Game" : e.label, 15, Ui.WHITE, true);
+        TextView nm = Ui.tv(this, e.label.isEmpty() ? "Game" : e.label, 15, Ui.TEXT, true);
         nm.setSingleLine(true);
         nm.setEllipsize(android.text.TextUtils.TruncateAt.END);
         mid.addView(nm);
@@ -391,7 +396,7 @@ public class CatatanActivity extends Activity {
 
         LinearLayout right = Ui.vbox(this);
         right.setGravity(Gravity.END);
-        TextView du = Ui.tv(this, SessionLog.dur(e.durMs), 14, Ui.WHITE, true);
+        TextView du = Ui.tv(this, SessionLog.dur(e.durMs), 14, Ui.TEXT, true);
         du.setSingleLine(true);
         right.addView(du);
         int ping = SessionLog.avg(e.ping);
@@ -399,7 +404,7 @@ public class CatatanActivity extends Activity {
             int color = ping <= 70 ? Ui.GREEN : (ping <= 130 ? Ui.ORANGE : Ui.RED);
             TextView pb = Ui.tv(this, ping + " ms", 11, color, true);
             pb.setPadding(Ui.dp(this, 7), Ui.dp(this, 2), Ui.dp(this, 7), Ui.dp(this, 2));
-            pb.setBackground(Ui.fill(this, (color & 0x00FFFFFF) | 0x29000000, 100));
+            pb.setBackground(Ui.fill(this, (color & Ui.ov(0x00)) | 0x29000000, 100));
             right.addView(pb, Ui.lpMargin(this, ViewGroup.LayoutParams.WRAP_CONTENT,
                     ViewGroup.LayoutParams.WRAP_CONTENT, 4, 0));
         }

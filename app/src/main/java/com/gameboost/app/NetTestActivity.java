@@ -73,6 +73,11 @@ public class NetTestActivity extends Activity {
     private double livePeak = 0;
 
     @Override
+    protected void attachBaseContext(android.content.Context base) {
+        super.attachBaseContext(Tone.wrap(base));
+    }
+
+    @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         FrameLayout root = new FrameLayout(this);
@@ -177,7 +182,7 @@ public class NetTestActivity extends Activity {
         LinearLayout numRow = new LinearLayout(this);
         numRow.setOrientation(LinearLayout.HORIZONTAL);
         numRow.setGravity(Gravity.CENTER_HORIZONTAL);
-        tvVal = Ui.tv(this, "—", 64, Ui.WHITE, true);
+        tvVal = Ui.tv(this, "—", 64, Ui.TEXT, true);
         tvVal.setSingleLine(true);
         tvVal.setLetterSpacing(-0.04f);
         tvVal.setIncludeFontPadding(false);
@@ -187,7 +192,7 @@ public class NetTestActivity extends Activity {
         tvUnit.setIncludeFontPadding(false);
         numRow.addView(tvUnit);
         center.addView(numRow);
-        tvLabel = Ui.tv(this, "", 13, 0x99FFFFFF, false);
+        tvLabel = Ui.tv(this, "", 13, Ui.ov(0x99), false);
         tvLabel.setGravity(Gravity.CENTER);
         tvLabel.setSingleLine(true);
         center.addView(tvLabel, Ui.lpMargin(this, ViewGroup.LayoutParams.WRAP_CONTENT,
@@ -237,7 +242,7 @@ public class NetTestActivity extends Activity {
         LinearLayout card = Ui.card(this, 16, 26);
         card.setPadding(Ui.dp(this, 16), Ui.dp(this, 16), Ui.dp(this, 16), Ui.dp(this, 8));
         LinearLayout head = Ui.hbox(this);
-        liveTitle = Ui.tv(this, "Ping langsung", 14, Ui.WHITE, true);
+        liveTitle = Ui.tv(this, "Ping langsung", 14, Ui.TEXT, true);
         head.addView(liveTitle, Ui.lp(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
         liveInfo = Ui.tv(this, "", 12, Ui.MUTED, false);
         head.addView(liveInfo);
@@ -303,7 +308,7 @@ public class NetTestActivity extends Activity {
             stepDot[i].setVisibility(View.VISIBLE);
         } else {
             p.setBackground(null);
-            stepName[i].setTextColor(0x73FFFFFF);
+            stepName[i].setTextColor(Ui.ov(0x73));
             chk.setVisibility(View.GONE);
             stepDot[i].setVisibility(View.GONE);
         }
@@ -543,7 +548,7 @@ public class NetTestActivity extends Activity {
     }
 
     private static int tint(int c, int a) {
-        return (c & 0x00FFFFFF) | (a << 24);
+        return (c & Ui.ov(0x00)) | (a << 24);
     }
 
     private void buildResult(Outcome o) {
@@ -575,11 +580,11 @@ public class NetTestActivity extends Activity {
         v.addView(ring, Ui.lp(Ui.dp(this, 66), Ui.dp(this, 66)));
         LinearLayout vt = Ui.vbox(this);
         vt.setPadding(Ui.dp(this, 14), 0, 0, 0);
-        vt.addView(Ui.tv(this, title(o.q), 18, Ui.WHITE, true));
+        vt.addView(Ui.tv(this, title(o.q), 18, Ui.TEXT, true));
         TextView vs = Ui.tv(this, ps.ok > 0 ? "Ping " + fmt(ps.avg) + " ms, "
                 + (ps.lossPct() <= 0.0 ? "tidak ada paket hilang"
                 : "paket hilang " + String.format(Locale.US, "%.0f%%", ps.lossPct()))
-                : "Tidak ada balasan dari server uji", 13, 0xA6FFFFFF, false);
+                : "Tidak ada balasan dari server uji", 13, Ui.ov(0xA6), false);
         vs.setLineSpacing(Ui.dp(this, 2), 1f);
         vt.addView(vs, Ui.lpMargin(this, WRAP, WRAP, 3, 0));
         v.addView(vt, Ui.lp(0, WRAP, 1f));
@@ -606,7 +611,7 @@ public class NetTestActivity extends Activity {
         LinearLayout gc = Ui.card(this, 16, 26);
         gc.setPadding(Ui.dp(this, 16), Ui.dp(this, 16), Ui.dp(this, 16), Ui.dp(this, 14));
         LinearLayout gh = Ui.hbox(this);
-        gh.addView(Ui.tv(this, "Ping selama tes", 14, Ui.WHITE, true), Ui.lp(0, WRAP, 1f));
+        gh.addView(Ui.tv(this, "Ping selama tes", 14, Ui.TEXT, true), Ui.lp(0, WRAP, 1f));
         gh.addView(Ui.tv(this, o.samples.size() + " sampel", 12, Ui.MUTED, false));
         gc.addView(gh);
         int[] pv = new int[o.samples.size()];
@@ -619,11 +624,11 @@ public class NetTestActivity extends Activity {
         g.setSeries(pv, 1, "ms", 1f, accent);
         gc.addView(g, Ui.lpMargin(this, MATCH, Ui.dp(this, 150), 6, 0));
         View div = new View(this);
-        div.setBackgroundColor(0x1AFFFFFF);
+        div.setBackgroundColor(Ui.ov(0x1A));
         gc.addView(div, Ui.lpMargin(this, MATCH, Math.max(1, Ui.dp(this, 0.5f)), 10, 0));
         LinearLayout mm = Ui.hbox(this);
         mm.addView(miniStat("Terendah", ps.ok > 0 ? fmt(ps.min) + " ms" : "—", Ui.GREEN), Ui.lp(0, WRAP, 1f));
-        mm.addView(miniStat("Rata-rata", ps.ok > 0 ? fmt(ps.avg) + " ms" : "—", Ui.WHITE), Ui.lp(0, WRAP, 1f));
+        mm.addView(miniStat("Rata-rata", ps.ok > 0 ? fmt(ps.avg) + " ms" : "—", Ui.TEXT), Ui.lp(0, WRAP, 1f));
         mm.addView(miniStat("Tertinggi", ps.ok > 0 ? fmt(ps.max) + " ms" : "—", Ui.ORANGE), Ui.lp(0, WRAP, 1f));
         gc.addView(mm, Ui.lpMargin(this, MATCH, WRAP, 10, 0));
         result.addView(gc, Ui.lpMargin(this, MATCH, WRAP, 12, 0));
@@ -643,7 +648,7 @@ public class NetTestActivity extends Activity {
         // penilaian
         boolean good = o.q == NetProbe.Q_GOOD;
         LinearLayout pc = Ui.card(this, 16, 22);
-        pc.addView(Ui.tv(this, good ? "Penilaian" : "Yang perlu diperbaiki", 14, Ui.WHITE, true));
+        pc.addView(Ui.tv(this, good ? "Penilaian" : "Yang perlu diperbaiki", 14, Ui.TEXT, true));
         for (String s : why) {
             LinearLayout r = Ui.hbox(this);
             r.setGravity(Gravity.TOP);
@@ -652,7 +657,7 @@ public class NetTestActivity extends Activity {
             LinearLayout.LayoutParams dlp = new LinearLayout.LayoutParams(Ui.dp(this, 7), Ui.dp(this, 7));
             dlp.topMargin = Ui.dp(this, 7);
             r.addView(dot, dlp);
-            TextView t = Ui.tv(this, s, 13.5f, 0xE6FFFFFF, false);
+            TextView t = Ui.tv(this, s, 13.5f, Ui.ov(0xE6), false);
             t.setLineSpacing(Ui.dp(this, 2), 1f);
             t.setPadding(Ui.dp(this, 10), 0, 0, 0);
             r.addView(t, Ui.lp(0, WRAP, 1f));
@@ -702,7 +707,7 @@ public class NetTestActivity extends Activity {
         LinearLayout mid = Ui.vbox(this);
         mid.setPadding(Ui.dp(this, 12), 0, Ui.dp(this, 8), 0);
         LinearLayout nameRow = Ui.hbox(this);
-        nameRow.addView(Ui.tv(this, l.wifi ? "Wi-Fi" : (l.cellular ? "Data seluler" : "Jaringan"), 14, Ui.WHITE, true));
+        nameRow.addView(Ui.tv(this, l.wifi ? "Wi-Fi" : (l.cellular ? "Data seluler" : "Jaringan"), 14, Ui.TEXT, true));
         if (l.wifi && !l.band.isEmpty()) {
             TextView b = Ui.tv(this, l.band, 11, col, true);
             b.setPadding(Ui.dp(this, 9), Ui.dp(this, 2), Ui.dp(this, 9), Ui.dp(this, 2));
@@ -733,7 +738,7 @@ public class NetTestActivity extends Activity {
         bars.setGravity(Gravity.BOTTOM);
         for (int i = 0; i < 4; i++) {
             View b = new View(this);
-            b.setBackground(Ui.fill(this, i < level ? on : 0x26FFFFFF, 2));
+            b.setBackground(Ui.fill(this, i < level ? on : Ui.ov(0x26), 2));
             LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(Ui.dp(this, 5), Ui.dp(this, 6 + i * 4));
             if (i > 0) lp.setMarginStart(Ui.dp(this, 3));
             bars.addView(b, lp);

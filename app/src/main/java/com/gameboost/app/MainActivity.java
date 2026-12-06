@@ -86,6 +86,11 @@ public class MainActivity extends Activity {
     };
 
     @Override
+    protected void attachBaseContext(android.content.Context base) {
+        super.attachBaseContext(Tone.wrap(base));
+    }
+
+    @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         setContentView(R.layout.activity_main);
@@ -582,7 +587,7 @@ public class MainActivity extends Activity {
         for (int i = 0; i < 7; i++) {
             View b = new View(this);
             int h = Math.max(Math.round(3 * dp), Math.round(36 * dp * perDay[i] / max));
-            b.setBackground(Ui.fill(this, i == 6 ? Ui.BLUE : 0x59FFFFFF, 2));
+            b.setBackground(Ui.fill(this, i == 6 ? Ui.BLUE : Ui.ov(0x59), 2));
             LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(Math.round(5 * dp), h);
             if (i > 0) lp.setMarginStart(Math.round(3 * dp));
             bars.addView(b, lp);

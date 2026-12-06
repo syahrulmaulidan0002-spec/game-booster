@@ -51,9 +51,15 @@ public class SettingsActivity extends Activity {
     private SharedPreferences prefs;
 
     @Override
+    protected void attachBaseContext(android.content.Context base) {
+        super.attachBaseContext(Tone.wrap(base));
+    }
+
+    @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         setContentView(R.layout.activity_settings);
+        buildThemeChooser();
         prefs = Prefs.get(this);
 
         if (Build.VERSION.SDK_INT >= 35) {
@@ -218,6 +224,28 @@ public class SettingsActivity extends Activity {
         buildColors();
     }
 
+    /** Pilihan tema aplikasi: ikuti sistem, terang, atau gelap. */
+    private void buildThemeChooser() {
+        LinearLayout row = findViewById(R.id.themeRow);
+        final int cur = Tone.mode(this);
+        String[] names = {"Ikuti sistem", "Terang", "Gelap"};
+        for (int i = 0; i < 3; i++) {
+            final int m = i;
+            TextView t = Ui.tv(this, names[i], 13.5f, i == cur ? 0xFFFFFFFF : Ui.TEXT, i == cur);
+            t.setGravity(Gravity.CENTER);
+            t.setSingleLine(true);
+            t.setBackground(Ui.fill(this, i == cur ? 0xFF0A84FF : Ui.ov(0x1F), 12));
+            t.setOnClickListener(v -> {
+                if (m == Tone.mode(this)) return;
+                prefs.edit().putInt(Tone.KEY, m).apply();
+                recreate();
+            });
+            LinearLayout.LayoutParams lp = Ui.lp(0, Ui.dp(this, 40), 1f);
+            if (i > 0) lp.setMarginStart(Ui.dp(this, 8));
+            row.addView(t, lp);
+        }
+    }
+
     /** Pilihan warna sisi panel: satu warna (8 warna + geser sendiri) atau kombinasi gradasi. */
     private void buildColors() {
         final LinearLayout modeRow = findViewById(R.id.colorModeRow);
@@ -249,7 +277,7 @@ public class SettingsActivity extends Activity {
                 final int m = i;
                 TextView t = Ui.tv(this, names[i], 13.5f, i == mode ? 0xFFFFFFFF : 0xFFB0B0B8, i == mode);
                 t.setGravity(Gravity.CENTER);
-                t.setBackground(Ui.fill(this, i == mode ? 0xFF0A84FF : 0x1FFFFFFF, 12));
+                t.setBackground(Ui.fill(this, i == mode ? 0xFF0A84FF : Ui.ov(0x1F), 12));
                 t.setOnClickListener(v -> {
                     prefs.edit().putInt(PanelStyle.K_MODE, m).apply();
                     PanelStyle.apply(previewRoot, PanelStyle.DEFAULT);

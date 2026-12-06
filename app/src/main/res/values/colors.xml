@@ -1,16 +1,25 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <!-- Palet gaya iOS (mode gelap) -->
-    <color name="bg">#000000</color>
-    <color name="card">#1C1C1E</color>
+    <!-- Palet terang (bawaan). Versi gelap ada di values-night. -->
+    <color name="bg">#F2F4F8</color>
+    <color name="card">#FFFFFF</color>
     <color name="card_dark">#F2000000</color>
-    <color name="stroke">#38383A</color>
+    <color name="stroke">#D9DEE8</color>
     <color name="accent">#0A84FF</color>
     <color name="accent2">#5E5CE6</color>
     <color name="ok">#30D158</color>
     <color name="warn">#FF9F0A</color>
     <color name="danger">#FF453A</color>
-    <color name="text">#FFFFFF</color>
-    <color name="muted">#8E8E93</color>
+    <color name="text">#15181F</color>
+    <color name="muted">#6B7280</color>
     <color name="on_accent">#FFFFFF</color>
+    <color name="glass_top">#FFFFFF</color>
+    <color name="glass_bot">#F7F8FB</color>
+    <color name="glass_stroke">#DADFE9</color>
+    <color name="grabber">#33000000</color>
+    <color name="bg_fade">#F2F4F8</color>
+    <color name="bg_fade_mid">#F2F2F4F8</color>
+    <color name="bg_fade_end">#00F2F4F8</color>
+    <color name="panel_text">#FFFFFF</color>
+    <color name="panel_muted">#8E8E93</color>
 </resources>

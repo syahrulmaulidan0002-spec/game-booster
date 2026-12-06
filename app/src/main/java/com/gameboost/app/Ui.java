@@ -30,7 +30,13 @@ final class Ui {
     static final int RED = 0xFFFF453A;
     static final int CYAN = 0xFF64D2FF;
     static final int WHITE = 0xFFFFFFFF;
-    static final int MUTED = 0x8CFFFFFF;
+    static int MUTED = ov(0x8C);   // berubah mengikuti tema (lihat Tone)
+    static int TEXT = 0xFFFFFFFF;    // warna teks utama di atas permukaan; WHITE tetap putih untuk di atas warna aksen
+
+    /** Lapisan tipis: putih di tema gelap, hitam di tema terang. alpha 0..255. */
+    static int ov(int alpha) {
+        return (alpha << 24) | (Tone.dark ? 0xFFFFFF : 0x000000);
+    }
 
     private Ui() {}
 
@@ -41,9 +47,9 @@ final class Ui {
     /** Kartu kaca: gradasi putih tipis dan tepi tipis berkilau. */
     static GradientDrawable glass(Context c, float radiusDp) {
         GradientDrawable g = new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
-                new int[]{0x1AFFFFFF, 0x0AFFFFFF});
+                new int[]{ov(0x1A), ov(0x0A)});
         g.setCornerRadius(dp(c, radiusDp));
-        g.setStroke(Math.max(1, dp(c, 0.5f)), 0x24FFFFFF);
+        g.setStroke(Math.max(1, dp(c, 0.5f)), ov(0x24));
         return g;
     }
 
@@ -130,9 +136,9 @@ final class Ui {
 
     static GradientDrawable glassCircle(Context c) {
         GradientDrawable g = new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
-                new int[]{0x1FFFFFFF, 0x0DFFFFFF});
+                new int[]{ov(0x1F), ov(0x0D)});
         g.setShape(GradientDrawable.OVAL);
-        g.setStroke(Math.max(1, dp(c, 0.5f)), 0x24FFFFFF);
+        g.setStroke(Math.max(1, dp(c, 0.5f)), ov(0x24));
         return g;
     }
 
@@ -159,12 +165,12 @@ final class Ui {
     /** Bilah tab bawah. Isi dipasang di paling bawah halaman; jarak sistem diurus halamannya. */
     static View tabBar(final Activity a, final int sel) {
         LinearLayout bar = hbox(a);
-        bar.setBackgroundColor(0xF2111114);
+        bar.setBackgroundColor(Tone.dark ? 0xF2111114 : 0xF2FAFBFD);
         bar.setPadding(dp(a, 6), dp(a, 6), dp(a, 6), dp(a, 6));
         for (int i = 0; i < 4; i++) {
             final int idx = i;
             boolean on = i == sel;
-            int col = on ? BLUE : 0xB3FFFFFF;
+            int col = on ? BLUE : ov(0xB3);
             LinearLayout item = vbox(a);
             item.setGravity(Gravity.CENTER_HORIZONTAL);
             item.setPadding(0, dp(a, 4), 0, dp(a, 2));
@@ -184,7 +190,7 @@ final class Ui {
         }
         LinearLayout wrap = vbox(a);
         View line = new View(a);
-        line.setBackgroundColor(0x24FFFFFF);
+        line.setBackgroundColor(ov(0x24));
         wrap.addView(line, lp(ViewGroup.LayoutParams.MATCH_PARENT, Math.max(1, dp(a, 0.5f))));
         wrap.addView(bar);
         return wrap;
@@ -217,7 +223,7 @@ final class Ui {
         h.addView(back, lp(dp(c, 40), dp(c, 40)));
         LinearLayout names = vbox(c);
         names.setPadding(dp(c, 12), 0, dp(c, 8), 0);
-        TextView t = tv(c, title, 24, WHITE, true);
+        TextView t = tv(c, title, 24, TEXT, true);
         t.setSingleLine(true);
         t.setEllipsize(android.text.TextUtils.TruncateAt.END);
         names.addView(t);
@@ -293,7 +299,7 @@ final class Ui {
     /** Kotak kecil berwarna berisi ikon (di kartu angka). */
     static FrameLayout iconChip(Context c, int iconRes, int color) {
         FrameLayout f = new FrameLayout(c);
-        f.setBackground(fill(c, (color & 0x00FFFFFF) | 0x26000000, 9));
+        f.setBackground(fill(c, (color & ov(0x00)) | 0x26000000, 9));
         ImageView i = new ImageView(c);
         i.setImageResource(iconRes);
         i.setColorFilter(color);
@@ -319,7 +325,7 @@ final class Ui {
         t.addView(head);
         LinearLayout vr = new LinearLayout(c);
         vr.setOrientation(LinearLayout.HORIZONTAL);
-        TextView v = tv(c, value, 24, "—".equals(value) ? MUTED : WHITE, true);
+        TextView v = tv(c, value, 24, "—".equals(value) ? MUTED : TEXT, true);
         v.setSingleLine(true);
         v.setLetterSpacing(-0.02f);
         vr.addView(v);
@@ -330,7 +336,7 @@ final class Ui {
             vr.addView(un);
         }
         t.addView(vr, lpMargin(c, ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, 9, 0));
-        TextView s = tv(c, sub == null ? "" : sub, 11, 0x73FFFFFF, false);
+        TextView s = tv(c, sub == null ? "" : sub, 11, ov(0x73), false);
         s.setSingleLine(true);
         s.setEllipsize(android.text.TextUtils.TruncateAt.END);
         t.addView(s, lpMargin(c, ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, 2, 0));

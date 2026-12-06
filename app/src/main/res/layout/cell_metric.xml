@@ -33,7 +33,7 @@
             android:fontFamily="sans-serif-medium"
             android:singleLine="true"
             android:text="—"
-            android:textColor="@color/text"
+            android:textColor="@color/panel_text"
             android:textSize="15sp" />
     </LinearLayout>
 

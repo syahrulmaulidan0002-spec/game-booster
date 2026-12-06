@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Palet gaya iOS (mode gelap) -->
+    <color name="bg">#000000</color>
+    <color name="card">#1C1C1E</color>
+    <color name="stroke">#38383A</color>
+    <color name="text">#FFFFFF</color>
+    <color name="muted">#8E8E93</color>
+    <color name="glass_top">#1AFFFFFF</color>
+    <color name="glass_bot">#0AFFFFFF</color>
+    <color name="glass_stroke">#24FFFFFF</color>
+    <color name="grabber">#59FFFFFF</color>
+    <color name="bg_fade">#000000</color>
+    <color name="bg_fade_mid">#F2000000</color>
+    <color name="bg_fade_end">#00000000</color>
+</resources>
