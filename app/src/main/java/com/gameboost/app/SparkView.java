@@ -41,6 +41,7 @@ public class SparkView extends View {
     private final Paint glow = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint fill = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint base = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final Paint grid = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint dot = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint dots = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint mask = new Paint();
@@ -70,13 +71,16 @@ public class SparkView extends View {
             p.setStrokeJoin(Paint.Join.ROUND);
             p.setStrokeCap(Paint.Cap.ROUND);
         }
-        line.setStrokeWidth(1.2f * d);
-        line.setColor(0xFFFFFFFF);
-        glow.setStrokeWidth(3.4f * d);
+        line.setStrokeWidth(2f * d);
+        glow.setStrokeWidth(5f * d);
         fill.setStyle(Paint.Style.FILL);
         base.setStyle(Paint.Style.STROKE);
         base.setStrokeWidth(0.5f * d);
         base.setColor(0x40FFFFFF);
+        grid.setStyle(Paint.Style.STROKE);
+        grid.setStrokeWidth(0.5f * d);
+        grid.setColor(0x1AFFFFFF);
+        grid.setPathEffect(new android.graphics.DashPathEffect(new float[]{3f * d, 4f * d}, 0f));
         dot.setStyle(Paint.Style.FILL);
         mask.setXfermode(new PorterDuffXfermode(PorterDuff.Mode.DST_IN));
         setColor(color);
@@ -103,9 +107,10 @@ public class SparkView extends View {
         int w = getWidth(), h = getHeight();
         int rgb = color & 0x00FFFFFF;
         if (w <= 0 || h <= 0) return;
-        fill.setShader(new LinearGradient(0, 0, 0, h, (0x57 << 24) | rgb, rgb, Shader.TileMode.CLAMP));
+        fill.setShader(new LinearGradient(0, 0, 0, h, (0x66 << 24) | rgb, rgb & 0x00FFFFFF, Shader.TileMode.CLAMP));
         mask.setShader(new LinearGradient(0, 0, 0, h, 0xFFFFFFFF, 0x1FFFFFFF, Shader.TileMode.CLAMP));
-        glow.setColor((0xB0 << 24) | rgb);
+        glow.setColor((0x38 << 24) | rgb);
+        line.setColor(0xFF000000 | rgb);
     }
 
     @Override
@@ -198,43 +203,16 @@ public class SparkView extends View {
         shownMax = shownMax <= 0f ? target : shownMax + (target - shownMax) * 0.12f;
         float max = Math.max(shownMax, 0.0001f);
 
-        // Lapisan belakang: titik-titik yang makin redup ke bawah.
-        int sc = canvas.saveLayer(0, 0, w, h, null);
-        for (int k = layers - 1; k >= 1; k--) {
-            if (!build(k, t, w, h, max)) continue;
-            dots.setAlpha((int) (255 * Math.max(0.12f, 0.46f - k * 0.06f)));
-            canvas.drawPath(area, dots);
+        // Garis bantu tipis (sepertiga dan dua pertiga tinggi), seperti grafik monitor pada umumnya.
+        for (int i = 1; i <= 2; i++) {
+            float gy = h - 2f * d - (h - 4f * d) * i / 3f;
+            canvas.drawLine(0, gy, w, gy, grid);
         }
-        if (build(0, t, w, h, max)) {
-            dots.setAlpha(255);
-            canvas.drawPath(area, dots);
-        }
-        canvas.drawRect(0, 0, w, h, mask);
-        canvas.restoreToCount(sc);
-
-        // Lapisan depan: isian gradasi, pendar, garis puncak.
         if (!build(0, t, w, h, max)) return;
         float endX = ptX[WIN - 1], endY = ptY[WIN - 1];
-        peakX = ptX[0];
-        peakY = ptY[0];
-        for (int i = 1; i < WIN; i++) {
-            if (ptY[i] < peakY) {
-                peakY = ptY[i];
-                peakX = ptX[i];
-            }
-        }
         canvas.drawPath(area, fill);
         canvas.drawPath(path, glow);
         canvas.drawPath(path, line);
-
-        // Lingkaran tipis di puncak tertinggi (kalau bukan di ujung)
-        if (Math.abs(peakX - endX) > 8f * d) {
-            dot.setStyle(Paint.Style.STROKE);
-            dot.setStrokeWidth(0.8f * d);
-            dot.setColor(0x80FFFFFF);
-            canvas.drawCircle(peakX, peakY, 3.6f * d, dot);
-            dot.setStyle(Paint.Style.FILL);
-        }
 
         // Titik terang berdenyut di data terbaru
         float pulse = (float) (Math.sin(now / 350.0) * 0.5 + 0.5);

@@ -70,21 +70,25 @@ public class FpsRing extends View {
         applyColor();
     }
 
+    private int accent = 0xFF0A84FF;
+
+    /** Satu warna LED panel untuk busur FPS. */
+    public void setAccent(int c) {
+        accent = c;
+        applyColor();
+        invalidate();
+    }
+
     private void applyColor() {
         if (rect.isEmpty()) return;
-        if (fps < 0 || fps >= 55) {
-            Shader sh = new LinearGradient(rect.left, rect.top, rect.right, rect.bottom,
-                    0xFF30D158, 0xFF64D2FF, Shader.TileMode.CLAMP);
-            arc.setShader(sh);
-            glow.setShader(sh);
-            glow.setAlpha(70);
-        } else {
-            int c = fps >= 30 ? 0xFFFF9F0A : 0xFFFF453A;
-            arc.setShader(null);
-            arc.setColor(c);
-            glow.setShader(null);
-            glow.setColor((c & 0x00FFFFFF) | 0x46000000);
-        }
+        int light = ((accent >> 16 & 0xFF) + (255 - (accent >> 16 & 0xFF)) * 35 / 100) << 16
+                | ((accent >> 8 & 0xFF) + (255 - (accent >> 8 & 0xFF)) * 35 / 100) << 8
+                | ((accent & 0xFF) + (255 - (accent & 0xFF)) * 35 / 100);
+        Shader sh = new LinearGradient(rect.left, rect.top, rect.right, rect.bottom,
+                accent | 0xFF000000, light | 0xFF000000, Shader.TileMode.CLAMP);
+        arc.setShader(sh);
+        glow.setShader(sh);
+        glow.setAlpha(70);
     }
 
     /** Nilai baru; busur bergeser halus ke posisinya. */

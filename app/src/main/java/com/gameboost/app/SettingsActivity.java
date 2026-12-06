@@ -215,7 +215,7 @@ public class SettingsActivity extends Activity {
                 PanelStyle.addCell(r2, "RAM", 0xFF30D158, 100f, 1f),
                 PanelStyle.addCell(r2, "INTERNET", 0xFFFF9F0A, 0f, 64f)};
         previewFps = pr.findViewById(R.id.fpsSpark);
-        previewFps.setColor(0xFF30D158);
+        previewFps.setColor(PanelStyle.accent(this));
         previewFps.setFixedMax(70f, 1f);
         previewSparks = new SparkView[4];
         previewVals = new TextView[4];

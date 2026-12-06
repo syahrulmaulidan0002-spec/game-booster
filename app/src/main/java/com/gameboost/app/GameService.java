@@ -866,7 +866,7 @@ public class GameService extends Service {
         icCollapse = root.findViewById(R.id.icCollapse);
         ringFps = root.findViewById(R.id.fpsRing);
         fpsSpark = root.findViewById(R.id.fpsSpark);
-        if (fpsSpark != null) { fpsSpark.setColor(0xFF30D158); fpsSpark.setFixedMax(70f, 1f); }
+        if (fpsSpark != null) { fpsSpark.setColor(PanelStyle.accent(this)); fpsSpark.setFixedMax(70f, 1f); }
         battery = root.findViewById(R.id.battery);
         tvNetGame = root.findViewById(R.id.tvNetGame);
         tvNetLabel = root.findViewById(R.id.tvNetLabel);
@@ -890,10 +890,10 @@ public class GameService extends Service {
 
         LinearLayout row1 = root.findViewById(R.id.gridRow1);
         LinearLayout row2 = root.findViewById(R.id.gridRow2);
-        metrics[M_CPU] = addMetric(row1, "CPU", 0xFF0A84FF, 100f, 1f);
-        metrics[M_GPU] = addMetric(row1, "GPU", 0xFFBF5AF2, 100f, 1f);
-        metrics[M_RAM] = addMetric(row2, "RAM", 0xFF30D158, 100f, 1f);
-        metrics[M_NET] = addMetric(row2, "NET", 0xFFFF9F0A, 0f, 64f);   // skala otomatis (KB/s)
+        metrics[M_CPU] = addMetric(row1, "CPU", PanelStyle.accent(this), 100f, 1f);
+        metrics[M_GPU] = addMetric(row1, "GPU", PanelStyle.accent(this), 100f, 1f);
+        metrics[M_RAM] = addMetric(row2, "RAM", PanelStyle.accent(this), 100f, 1f);
+        metrics[M_NET] = addMetric(row2, "NET", PanelStyle.accent(this), 0f, 64f);   // skala otomatis (KB/s)
 
         // Panah tutup menunjuk ke arah tepi tempat panel menempel.
         icCollapse.setRotation(onRight ? 0f : 180f);
@@ -1201,7 +1201,7 @@ public class GameService extends Service {
         Metric net = metrics[M_NET];
         if (s.rxBps >= 0) {
             net.value.setText(SysStats.speed(s.rxBps));
-            Icons.start(net.value, R.drawable.ic_arrow_down, 11, 0xFFFF9F0A);
+            Icons.start(net.value, R.drawable.ic_arrow_down, 11, PanelStyle.accent(this));
             net.spark.push(s.rxBps / 1024f);
             net.sub.setText(SysStats.speed(s.txBps) + (netType.isEmpty() ? "" : "  •  " + netType));
             Icons.start(net.sub, R.drawable.ic_arrow_up, 9, 0xB8FFFFFF);
@@ -1489,27 +1489,26 @@ public class GameService extends Service {
         int color;
         if (s.quality == NetProbe.Q_OFFLINE) {
             val = "Offline";
-            color = SysInfo.color(this, R.color.danger);
+            color = 0xFFFFFFFF;
         } else {
             if (s.wifi) label = s.band.isEmpty() ? "Net Wi-Fi" : "Net " + s.band;
             else if (s.cellular) label = "Net Seluler";
             if (s.wifi && NetProbe.weak(s.rssi)) {
                 label = "Sinyal lemah";
-                labelColor = SysInfo.color(this, R.color.warn);
             }
             String ms = (s.gameServer ? "" : "~") + Math.round(s.avg) + " ms";
             switch (s.quality) {
                 case NetProbe.Q_GOOD:
                     val = ms;
-                    color = SysInfo.color(this, R.color.ok);
+                    color = 0xFFFFFFFF;
                     break;
                 case NetProbe.Q_FAIR:
                     val = ms;
-                    color = SysInfo.color(this, R.color.warn);
+                    color = 0xFFFFFFFF;
                     break;
                 case NetProbe.Q_BAD:
                     val = s.ok >= 3 ? ms : "—";
-                    color = SysInfo.color(this, R.color.danger);
+                    color = 0xFFFFFFFF;
                     break;
                 default:
                     val = "…";
@@ -1530,7 +1529,7 @@ public class GameService extends Service {
         else if (netFocus) text = "Internet latar belakang diputus";
         else if (wifi) text = "Wi-Fi latensi rendah (tanpa Shizuku)";
         else text = "Internet latar belakang belum dibatasi";
-        int color = SysInfo.color(this, netFocus || wifi ? R.color.ok : R.color.panel_muted);
+        int color = netFocus || wifi ? PanelStyle.accent(this) : SysInfo.color(this, R.color.panel_muted);
         tvNetFocus.setText(text);
         tvNetFocus.setTextColor(color);
         icNetFocus.setColorFilter(color);
@@ -1549,11 +1548,9 @@ public class GameService extends Service {
     private void updateTemp() {
         SysInfo.Batt b = SysInfo.battery(this);
         tvTemp.setText(String.format(Locale.US, "%.1f°C", b.tempC));
-        tvTemp.setTextColor(SysInfo.color(this, b.tempC >= 43f ? R.color.danger
-                : (b.tempC >= 40f ? R.color.warn : R.color.panel_text)));
+        tvTemp.setTextColor(0xFFFFFFFF);
         tvHint.setText(b.tempC >= 43f ? "Panas" : (b.tempC >= 40f ? "Hangat" : "Stabil"));
-        tvHint.setTextColor(SysInfo.color(this, b.tempC >= 43f ? R.color.danger
-                : (b.tempC >= 40f ? R.color.warn : R.color.ok)));
+        tvHint.setTextColor(0xFFFFFFFF);
     }
 
     /** Gagang bernapas pelan dan sesekali bergeser sedikit ke dalam supaya mudah ditemukan. */

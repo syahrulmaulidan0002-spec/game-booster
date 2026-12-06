@@ -15,9 +15,9 @@ import android.widget.TextView;
 /** Gaya "liquid glass" panel mengambang, dipakai panel asli dan simulasi di Pengaturan. */
 final class PanelStyle {
 
-    static final int DEFAULT = 72;          // kepekatan kaca kini tetap; yang bisa diatur pengguna adalah warna sisi panel
+    static final int DEFAULT = 100;         // kepekatan kaca kini tetap; yang bisa diatur pengguna adalah warna sisi panel
 
-    static final String K_MODE = "pc_mode";      // 0 = satu warna, 1 = kombinasi
+    static final String K_MODE = "pc_mode2";      // 0 = satu warna, 1 = kombinasi
     static final String K_SINGLE = "pc_single";  // warna tunggal (ARGB)
     static final String K_COMBO = "pc_combo";    // indeks kombinasi
 
@@ -36,6 +36,24 @@ final class PanelStyle {
 
     static int opacity(Context c) {
         return DEFAULT;
+    }
+
+    /** Satu warna LED panel: dipakai grafik, ikon, dan cincin FPS supaya semuanya menyatu. */
+    static int accent(Context c) {
+        return edgeColors(c)[0];
+    }
+
+    private static void tint(View v, int accent) {
+        if (v instanceof android.widget.ImageView) {
+            ((android.widget.ImageView) v).setImageTintList(android.content.res.ColorStateList.valueOf(accent));
+        } else if (v instanceof SparkView) {
+            ((SparkView) v).setColor(accent);
+        } else if (v instanceof FpsRing) {
+            ((FpsRing) v).setAccent(accent);
+        } else if (v instanceof android.view.ViewGroup) {
+            android.view.ViewGroup g = (android.view.ViewGroup) v;
+            for (int i = 0; i < g.getChildCount(); i++) tint(g.getChildAt(i), accent);
+        }
     }
 
     /** Warna sisi panel yang sedang dipilih: satu warna, atau beberapa untuk gradasi. */
@@ -87,6 +105,7 @@ final class PanelStyle {
         }
         View hero = root.findViewById(R.id.heroCard);
         if (hero != null) hero.setBackground(null);
+        tint(root, accent(c));
         View bar = root.findViewById(R.id.handleBar);
         if (bar != null) {
             int[] ec = edgeColors(c);
