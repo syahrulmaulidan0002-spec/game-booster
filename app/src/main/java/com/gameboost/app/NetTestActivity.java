@@ -446,6 +446,11 @@ public class NetTestActivity extends Activity {
             if (NetProbe.tcpOnce(host, 443, 2000) < 0 && NetProbe.tcpOnce("8.8.8.8", 443, 2000) >= 0) {
                 host = "8.8.8.8";
             }
+            // Dua sambungan pertama dibuang: radio Wi-Fi baru bangun dan jalur belum hangat, jadi angkanya bisa ribuan ms palsu.
+            NetProbe.tcpOnce(host, 443, 2000);
+            SystemClock.sleep(120);
+            NetProbe.tcpOnce(host, 443, 2000);
+            SystemClock.sleep(120);
             NetProbe.Window w = new NetProbe.Window(PING_SAMPLES);
             for (int i = 0; i < PING_SAMPLES; i++) {
                 if (cancel) return;
@@ -504,12 +509,12 @@ public class NetTestActivity extends Activity {
     }
 
     private static String fmt(double ms) {
-        return ms >= 100 ? String.format(Locale.US, "%.0f", ms) : String.format(Locale.US, "%.1f", ms);
+        return (ms >= 100 ? String.format(Locale.US, "%.0f", ms) : String.format(Locale.US, "%.1f", ms)).replace('.', ',');
     }
 
     private static String speedText(double mbps) {
         if (mbps < 0) return "—";
-        return String.format(Locale.US, mbps >= 100 ? "%.0f" : "%.1f", mbps);
+        return String.format(Locale.US, mbps >= 100 ? "%.0f" : "%.1f", mbps).replace('.', ',');
     }
 
     private void showResult(Outcome o) {

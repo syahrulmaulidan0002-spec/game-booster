@@ -46,6 +46,14 @@ final class Ui {
 
     /** Kartu kaca: gradasi putih tipis dan tepi tipis berkilau. */
     static GradientDrawable glass(Context c, float radiusDp) {
+        if (!Tone.dark) {
+            // Terang: kartu putih lembut dengan tepi tipis, bukan abu-abu kusam.
+            GradientDrawable w = new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
+                    new int[]{0xE6FFFFFF, 0xB8FFFFFF});
+            w.setCornerRadius(dp(c, radiusDp));
+            w.setStroke(Math.max(1, dp(c, 0.8f)), 0x1F2A4A7A);
+            return w;
+        }
         GradientDrawable g = new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
                 new int[]{ov(0x1A), ov(0x0A)});
         g.setCornerRadius(dp(c, radiusDp));
