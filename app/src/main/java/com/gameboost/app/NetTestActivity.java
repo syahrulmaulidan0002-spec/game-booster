@@ -286,7 +286,7 @@ public class NetTestActivity extends Activity {
         chk.animate().cancel();
         if (i < cur) {
             p.setBackground(Ui.fill(this, 0x2930D158, 100));
-            stepName[i].setTextColor(Ui.GREEN);
+            stepName[i].setTextColor(Ui.ink(Ui.GREEN));
             chk.setColorFilter(Ui.GREEN);
             chk.setVisibility(View.VISIBLE);
             stepDot[i].setVisibility(View.GONE);
@@ -380,7 +380,7 @@ public class NetTestActivity extends Activity {
     private void showLink(NetProbe.Link l) {
         if (!l.online) {
             headerSub.setText("Offline");
-            headerSub.setTextColor(Ui.RED);
+            headerSub.setTextColor(Ui.ink(Ui.RED));
             return;
         }
         headerSub.setTextColor(Ui.MUTED);
@@ -519,7 +519,7 @@ public class NetTestActivity extends Activity {
 
         buildResult(o);
         headerSub.setText("Selesai");
-        headerSub.setTextColor(Ui.GREEN);
+        headerSub.setTextColor(Ui.ink(Ui.GREEN));
 
         final Runnable reveal = new Runnable() {
             @Override public void run() {

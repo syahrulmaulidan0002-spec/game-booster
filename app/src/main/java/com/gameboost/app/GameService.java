@@ -73,7 +73,8 @@ public class GameService extends Service {
     private static final int NOTIF_SUMMARY_ID = 8;
     private static final int NOTIF_BREAK_ID = 9;
     private static final int NOTIF_SHOT_ID = 10;   // 10 = screenshot, 11 = rekaman
-    private static final int CARD_W_PORTRAIT_DP = 352, CARD_W_LAND_DP = 352;
+    private static final int CARD_W_PORTRAIT_DP = 352, CARD_W_LAND_DP = 736;
+    private static final float PORTRAIT_SCALE = 0.84f;
     private int cardWDp = CARD_W_PORTRAIT_DP;
     private static final long AUTO_HIDE_MS = 12000;
     private static final long FIRST_HIDE_MS = 6000;
@@ -2080,7 +2081,51 @@ public class GameService extends Service {
         adaptLand = land;
         cardWDp = land ? CARD_W_LAND_DP : CARD_W_PORTRAIT_DP;
         card.getLayoutParams().width = dp(cardWDp);
+        if (root instanceof ScaleFrame) ((ScaleFrame) root).setMaxScale(land ? 1f : PORTRAIT_SCALE);
+        splitBody(land);
         card.requestLayout();
+    }
+
+    /** Lanskap: isi kartu dibagi dua kolom (kiri: gauge dan grafik, kanan: tile, mode, tombol), jadi lebih lebar ke kanan. */
+    private void splitBody(boolean land) {
+        if (!(cardBody instanceof LinearLayout)) return;
+        LinearLayout body = (LinearLayout) cardBody;
+        boolean split = body.getTag() != null;
+        if (land == split) return;
+        java.util.ArrayList<View> all = new java.util.ArrayList<>();
+        if (split) {
+            for (int c = 0; c < body.getChildCount(); c++) {
+                ViewGroup col = (ViewGroup) body.getChildAt(c);
+                while (col.getChildCount() > 0) {
+                    View v = col.getChildAt(0);
+                    col.removeViewAt(0);
+                    all.add(v);
+                }
+            }
+            body.removeAllViews();
+            body.setOrientation(LinearLayout.VERTICAL);
+            body.setTag(null);
+            for (View v : all) body.addView(v);
+            return;
+        }
+        for (int i = 0; i < body.getChildCount(); i++) all.add(body.getChildAt(i));
+        View gridStart = root.findViewById(R.id.gridRow1);
+        body.removeAllViews();
+        LinearLayout left = new LinearLayout(this), right = new LinearLayout(this);
+        left.setOrientation(LinearLayout.VERTICAL);
+        right.setOrientation(LinearLayout.VERTICAL);
+        boolean inRight = false;
+        for (View v : all) {
+            if (v == gridStart) inRight = true;
+            (inRight ? right : left).addView(v);
+        }
+        body.setOrientation(LinearLayout.HORIZONTAL);
+        LinearLayout.LayoutParams lpl = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+        LinearLayout.LayoutParams lpr = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+        lpr.setMarginStart(dp(18));
+        body.addView(left, lpl);
+        body.addView(right, lpr);
+        body.setTag(Boolean.TRUE);
     }
 
     /** Pengecilan di layar pendek kini dilakukan ScaleFrame saat mengukur. */

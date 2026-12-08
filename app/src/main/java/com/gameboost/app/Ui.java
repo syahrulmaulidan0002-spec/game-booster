@@ -66,11 +66,22 @@ final class Ui {
         return g;
     }
 
+    /** Teks berwarna aksen (hijau, oranye, merah, cyan, biru) dibuat lebih gelap di tema terang supaya terbaca. */
+    static int ink(int color) {
+        if (Tone.dark) return color;
+        if (color == GREEN) return 0xFF1B8A3A;
+        if (color == ORANGE) return 0xFFB36200;
+        if (color == RED) return 0xFFD1271C;
+        if (color == CYAN) return 0xFF0A7EA4;
+        if (color == BLUE) return 0xFF0A6BE0;
+        return color;
+    }
+
     static TextView tv(Context c, CharSequence s, float sp, int color, boolean bold) {
         TextView t = new TextView(c);
         t.setText(s);
         t.setTextSize(sp);
-        t.setTextColor(color);
+        t.setTextColor(ink(color));
         if (bold) t.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
         return t;
     }

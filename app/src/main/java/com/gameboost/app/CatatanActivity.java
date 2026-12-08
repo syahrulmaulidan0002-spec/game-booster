@@ -29,7 +29,11 @@ public class CatatanActivity extends Activity {
 
     private static final int SHOW_FIRST = 8;
     private static final String[] DAY_SHORT = {"Min", "Sen", "Sel", "Rab", "Kam", "Jum", "Sab"};
-    private static final int[] SHARE_COLORS = {Ui.BLUE, Ui.PURPLE, Ui.CYAN, 0x59FFFFFF};
+    private static int shareColor(int i) {
+        return i == 3 ? Ui.ov(0x59) : SHARE_COLORS[i];
+    }
+
+    private static final int[] SHARE_COLORS = {Ui.BLUE, Ui.PURPLE, Ui.CYAN, 0};
 
     private LinearLayout col;
     private LinearLayout host;            // isi yang dibangun ulang
@@ -277,7 +281,7 @@ public class CatatanActivity extends Activity {
         bar.setBackground(Ui.fill(this, Ui.ov(0x14), 6));
         for (int i = 0; i < n; i++) {
             View seg = new View(this);
-            seg.setBackground(Ui.fill(this, SHARE_COLORS[i], 6));
+            seg.setBackground(Ui.fill(this, shareColor(i), 6));
             float w = Math.max(0.01f, vals[i] / (float) totalMs);
             LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, w);
             if (i > 0) lp.setMarginStart(Ui.dp(this, 2));
@@ -288,7 +292,7 @@ public class CatatanActivity extends Activity {
         for (int i = 0; i < n; i++) {
             LinearLayout r = Ui.hbox(this);
             View dot = new View(this);
-            dot.setBackground(Ui.fill(this, SHARE_COLORS[i], 100));
+            dot.setBackground(Ui.fill(this, shareColor(i), 100));
             r.addView(dot, Ui.lp(Ui.dp(this, 9), Ui.dp(this, 9)));
             TextView nm = Ui.tv(this, names[i], 14, Ui.TEXT, false);
             nm.setSingleLine(true);
