@@ -29,6 +29,12 @@ public class MiniBar extends View {
         track.setColor(0x1AFFFFFF);
     }
 
+    /** Kompatibel dengan pemakaian lama (layar utama): persen 0-100 dan satu warna. */
+    public void set(int percent, int color) {
+        setColors(color, color);
+        setFraction(Math.max(0, Math.min(100, percent)) / 100f);
+    }
+
     public void setColors(int a, int b) {
         c1 = a;
         c2 = b;
