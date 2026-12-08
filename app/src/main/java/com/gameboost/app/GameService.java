@@ -74,7 +74,7 @@ public class GameService extends Service {
     private static final int NOTIF_BREAK_ID = 9;
     private static final int NOTIF_SHOT_ID = 10;   // 10 = screenshot, 11 = rekaman
     private static final int CARD_W_PORTRAIT_DP = 352, CARD_W_LAND_DP = 352;
-    private static final float PORTRAIT_SCALE = 0.72f;
+    private static final float PORTRAIT_SCALE = 0.62f;
     private int cardWDp = CARD_W_PORTRAIT_DP;
     private static final long AUTO_HIDE_MS = 12000;
     private static final long FIRST_HIDE_MS = 6000;
