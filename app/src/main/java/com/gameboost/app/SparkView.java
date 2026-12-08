@@ -136,6 +136,15 @@ public class SparkView extends View {
         invalidate();
     }
 
+    /** Jumlah titik data yang tersimpan, dan nilai ke-i (0 = paling lama). */
+    public int size() {
+        return count;
+    }
+
+    public float get(int i) {
+        return data[i];
+    }
+
     public void clear() {
         count = 0;
         shownMax = 0f;

@@ -73,7 +73,7 @@ public class GameService extends Service {
     private static final int NOTIF_SUMMARY_ID = 8;
     private static final int NOTIF_BREAK_ID = 9;
     private static final int NOTIF_SHOT_ID = 10;   // 10 = screenshot, 11 = rekaman
-    private static final int CARD_W_PORTRAIT_DP = 316, CARD_W_LAND_DP = 328;
+    private static final int CARD_W_PORTRAIT_DP = 352, CARD_W_LAND_DP = 352;
     private int cardWDp = CARD_W_PORTRAIT_DP;
     private static final long AUTO_HIDE_MS = 12000;
     private static final long FIRST_HIDE_MS = 6000;
@@ -84,8 +84,9 @@ public class GameService extends Service {
 
     /** Satu kotak grafik di panel. */
     private static final class Metric {
-        TextView value, sub;
-        SparkView spark;
+        TextView value;
+        SparkView spark;      // penyimpan riwayat (tidak digambar di panel); lembar detail menyalinnya
+        MiniBar bar;
     }
 
     private WindowManager wm;
@@ -107,8 +108,19 @@ public class GameService extends Service {
     private TextView tvNetFocus;
     private TextView tvTemp, tvHint, tvBatt, tvToast, tvClean, tvFps;
     private volatile int lastFps = -1;
-    private final Metric[] metrics = new Metric[4];     // CPU, GPU, RAM, Internet
-    private static final int M_CPU = 0, M_GPU = 1, M_RAM = 2, M_NET = 3;
+    private final Metric[] metrics = new Metric[7];
+    private static final int M_TEMP = 0, M_RAM = 1, M_PING = 2, M_BATT = 3, M_CPU = 4, M_GPU = 5, M_NET = 6;
+    private final float[] curVal = {Float.NaN, Float.NaN, Float.NaN, Float.NaN, Float.NaN, Float.NaN, Float.NaN};
+    private TextView tvClock, tvLow, tvFrame, tvPlay, tvBreakBadge, tvPlayBig, tvNextBreak, tvRemindText;
+    private TextView sheetTitle, sheetVal, sheetUnit, sheetChip, sheetMin, sheetAvg, sheetMax, sheetTip;
+    private ImageView sheetIcon;
+    private SparkView sheetSpark;
+    private MiniBar barPlay;
+    private View sheet, sheetPlay, sheetScrim, remind, remindCard, cardBody, liveRow, segs;
+    private final TextView[] segViews = new TextView[3];
+    private int sheetKey = -1;
+    private boolean sheetOpen = false, playOpen = false, remindOn = false;
+    private long breakAt = 0;
 
     private boolean expanded = false;
     private boolean onRight = true;
@@ -183,6 +195,10 @@ public class GameService extends Service {
     };
     private final Runnable autoHide = new Runnable() {
         @Override public void run() {
+            if (sheetOpen || playOpen || remindOn) {
+                handler.postDelayed(this, AUTO_HIDE_MS);
+                return;
+            }
             closePanel();
         }
     };
@@ -203,11 +219,11 @@ public class GameService extends Service {
         @Override public void run() {
             if (!running) return;
             int min = Prefs.get(GameService.this).getInt("break_min", 60);
-            String msg = "Sudah " + min + " menit main. Istirahat sebentar dan minum air.";
+            String msg = "Kamu sudah bermain " + min + " menit. Minum air putih dan rehatkan mata biar tetap sehat.";
             vibrate(250);
             if (root != null) {
                 openPanel(10000);
-                flashToast(msg, 9000);
+                showRemind(msg);
             } else {
                 postSimpleNotification(NOTIF_BREAK_ID, "Waktunya istirahat", msg);
             }
@@ -332,6 +348,7 @@ public class GameService extends Service {
         netFocus = p.netOk;
         autoStarted = auto;
         awayMs = 0;
+        Prefs.get(this).edit().remove(PanelStyle.K_POWER).apply();   // mode daya mulai dari setelan Mode performa
 
         goForeground(buildNotification());
         running = true;
@@ -398,6 +415,7 @@ public class GameService extends Service {
         handler.removeCallbacks(autoHide);
         handler.removeCallbacks(watchdog);
         handler.removeCallbacks(breakTask);
+        handler.removeCallbacks(clockTask);
         stopSampling();
         stopNetMon();
         RecordService.disarm(this);
@@ -703,6 +721,7 @@ public class GameService extends Service {
         handler.removeCallbacks(breakTask);
         if (!Prefs.flag(this, "breakremind")) return;
         long ms = Prefs.get(this).getInt("break_min", 60) * 60000L;
+        breakAt = SystemClock.elapsedRealtime() + ms;
         handler.postDelayed(breakTask, ms);
     }
 
@@ -846,12 +865,12 @@ public class GameService extends Service {
         }
     }
 
-    private Metric addMetric(LinearLayout row, String label, int color, float fixedMax, float autoFloor) {
-        View v = PanelStyle.addCell(row, label, color, fixedMax, autoFloor);
+    private Metric addMetric(int valueId, int barId, float fixedMax, float autoFloor) {
         Metric m = new Metric();
-        m.value = v.findViewById(R.id.cellValue);
-        m.sub = v.findViewById(R.id.cellSub);
-        m.spark = v.findViewById(R.id.cellSpark);
+        m.value = root.findViewById(valueId);
+        m.bar = root.findViewById(barId);
+        m.spark = new SparkView(this);
+        m.spark.setFixedMax(fixedMax, autoFloor);
         return m;
     }
 
@@ -878,6 +897,7 @@ public class GameService extends Service {
         tvHint = root.findViewById(R.id.tvHint);
         tvBatt = root.findViewById(R.id.tvBatt);
         tvFps = root.findViewById(R.id.tvFps);
+        cardBody = root.findViewById(R.id.cardBody);
         tvToast = root.findViewById(R.id.tvToast);
         tvClean = root.findViewById(R.id.tvClean);
         btnClean = root.findViewById(R.id.btnClean);
@@ -887,12 +907,14 @@ public class GameService extends Service {
         slop = ViewConfiguration.get(this).getScaledTouchSlop();
         onRight = !Prefs.flag(this, "panel_left");
 
-        LinearLayout row1 = root.findViewById(R.id.gridRow1);
-        LinearLayout row2 = root.findViewById(R.id.gridRow2);
-        metrics[M_CPU] = addMetric(row1, "CPU", PanelStyle.accent(this), 100f, 1f);
-        metrics[M_GPU] = addMetric(row1, "GPU", PanelStyle.accent(this), 100f, 1f);
-        metrics[M_RAM] = addMetric(row2, "RAM", PanelStyle.accent(this), 100f, 1f);
-        metrics[M_NET] = addMetric(row2, "NET", PanelStyle.accent(this), 0f, 64f);   // skala otomatis (KB/s)
+        metrics[M_TEMP] = addMetric(R.id.tvTemp, R.id.barTemp, 0f, 20f);
+        metrics[M_RAM] = addMetric(R.id.tvRam, R.id.barRam, 100f, 1f);
+        metrics[M_PING] = addMetric(R.id.tvNetGame, R.id.barPing, 0f, 20f);
+        metrics[M_BATT] = addMetric(R.id.tvBatt, R.id.barBatt, 100f, 1f);
+        metrics[M_CPU] = addMetric(R.id.tvCpu, R.id.barCpu, 100f, 1f);
+        metrics[M_GPU] = addMetric(R.id.tvGpu, R.id.barGpu, 100f, 1f);
+        metrics[M_NET] = addMetric(R.id.tvNetSpeed, R.id.barNet, 0f, 64f);   // skala otomatis (KB/s)
+        bindExtras();
 
         // Panah tutup menunjuk ke arah tepi tempat panel menempel.
         icCollapse.setRotation(onRight ? 0f : 180f);
@@ -950,6 +972,7 @@ public class GameService extends Service {
         btnRec.setOnClickListener(new View.OnClickListener() {
             @Override public void onClick(View v) { toggleRecord(); }
         });
+        wireExtras();
         applyAdapt();
         PanelStyle.apply(root, PanelStyle.opacity(this));
         Motion.pressAll(card);
@@ -1097,8 +1120,12 @@ public class GameService extends Service {
         card.animate().translationX(0f).alpha(1f).setDuration(anim ? 340 : 0)
                 .setInterpolator(new android.view.animation.OvershootInterpolator(0.7f)).start();
         stopHandleAnim();
+        LedBorder led = PanelStyle.led(card);
+        if (led != null) led.start();
+        handler.removeCallbacks(clockTask);
+        handler.post(clockTask);
         if (anim) {
-            ViewGroup cg = (ViewGroup) card;
+            ViewGroup cg = (ViewGroup) cardBody;
             int k = 0;
             for (int i = 0; i < cg.getChildCount(); i++) {
                 View ch = cg.getChildAt(i);
@@ -1132,6 +1159,10 @@ public class GameService extends Service {
                         if (root == null || expanded) return;
                         card.setVisibility(View.GONE);
                         card.setTranslationX(0f);
+                        LedBorder led = PanelStyle.led(card);
+                        if (led != null) led.stop();
+                        handler.removeCallbacks(clockTask);
+                        hideOverlaysNow();
                         handle.setVisibility(View.VISIBLE);
                         handle.setAlpha(0f);
                         handle.animate().alpha(0.8f).setDuration(220).start();
@@ -1143,6 +1174,486 @@ public class GameService extends Service {
     private void scheduleAutoHide(long ms) {
         handler.removeCallbacks(autoHide);
         handler.postDelayed(autoHide, ms);
+    }
+
+    // ---------------------------------------------------------------- tampilan baru: kotak, detail, mode daya, pengingat
+
+    private static final String[] M_TITLE = {"Suhu perangkat", "Memori RAM", "Latensi jaringan", "Baterai",
+            "Beban CPU", "Beban GPU", "Kecepatan unduh"};
+    private static final int[] M_ICON = {R.drawable.ic_thermo, R.drawable.ic_ram, R.drawable.ic_wifi,
+            R.drawable.ic_battery, R.drawable.ic_cpu, R.drawable.ic_sparkle, R.drawable.ic_arrow_down};
+    private static final String[] M_UNIT = {"°C", "% terpakai", "ms", "%", "%", "%", ""};
+    private static final float[] M_FIXED = {0f, 100f, 0f, 100f, 100f, 100f, 0f};
+    private static final float[] M_FLOOR = {20f, 1f, 20f, 1f, 1f, 1f, 64f};
+    private static final String[][] M_LABEL = {
+            {"Normal", "Hangat", "Panas"},
+            {"Lega", "Sedang", "Hampir penuh"},
+            {"Sangat baik", "Cukup baik", "Lag"},
+            {"Aman", "Sedang", "Rendah"},
+            {"Ringan", "Sibuk", "Penuh"},
+            {"Ringan", "Sibuk", "Penuh"},
+            {"Aktif", "Diam", "Diam"}};
+    private static final String[][] M_TIP = {
+            {"Suhu aman untuk bermain lama.", "Mulai hangat. Lepas casing atau turunkan kecerahan layar.",
+                    "Terlalu panas. Istirahatkan HP sebentar agar tidak lemot."},
+            {"Memori masih lega, game berjalan lancar.", "Pemakaian sedang. Ketuk Bersihkan RAM agar lebih lega.",
+                    "Hampir penuh. Bersihkan RAM sekarang."},
+            {"Koneksi stabil, aman untuk bermain online.", "Cukup baik, sesekali terasa delay.",
+                    "Lag terasa. Dekati router atau hentikan unduhan."},
+            {"Baterai cukup untuk sesi bermain yang panjang.", "Mulai berkurang. Siapkan charger.",
+                    "Baterai rendah. Segera isi daya."},
+            {"Beban prosesor ringan.", "Prosesor cukup sibuk.", "Prosesor penuh. Tutup aplikasi lain bila terasa berat."},
+            {"Beban grafis ringan.", "GPU cukup sibuk.", "GPU penuh. Turunkan grafis game bila patah-patah."},
+            {"Internet sedang mengalir.", "Tidak ada lalu lintas data saat ini.", "Tidak ada lalu lintas data saat ini."}};
+    private static final int[] LV_COLOR = {0xFF5CF2B0, 0xFFFFC470, 0xFFFF7A93};
+
+    private void bindExtras() {
+        tvClock = root.findViewById(R.id.tvClock);
+        tvLow = root.findViewById(R.id.tvLow);
+        tvFrame = root.findViewById(R.id.tvFrame);
+        tvPlay = root.findViewById(R.id.tvPlay);
+        tvBreakBadge = root.findViewById(R.id.tvBreakBadge);
+        barPlay = root.findViewById(R.id.barPlay);
+        tvPlayBig = root.findViewById(R.id.tvPlayBig);
+        tvNextBreak = root.findViewById(R.id.tvNextBreak);
+        tvRemindText = root.findViewById(R.id.tvRemindText);
+        sheet = root.findViewById(R.id.sheet);
+        sheetPlay = root.findViewById(R.id.sheetPlay);
+        sheetScrim = root.findViewById(R.id.sheetScrim);
+        remind = root.findViewById(R.id.remind);
+        remindCard = root.findViewById(R.id.remindCard);
+        sheetTitle = root.findViewById(R.id.sheetTitle);
+        sheetVal = root.findViewById(R.id.sheetVal);
+        sheetUnit = root.findViewById(R.id.sheetUnit);
+        sheetChip = root.findViewById(R.id.sheetChip);
+        sheetMin = root.findViewById(R.id.sheetMin);
+        sheetAvg = root.findViewById(R.id.sheetAvg);
+        sheetMax = root.findViewById(R.id.sheetMax);
+        sheetTip = root.findViewById(R.id.sheetTip);
+        sheetIcon = root.findViewById(R.id.sheetIcon);
+        sheetSpark = root.findViewById(R.id.sheetSpark);
+        segs = root.findViewById(R.id.segs);
+        segViews[0] = root.findViewById(R.id.segHemat);
+        segViews[1] = root.findViewById(R.id.segSeimbang);
+        segViews[2] = root.findViewById(R.id.segPerforma);
+        if (sheetIcon != null) sheetIcon.setImageTintList(android.content.res.ColorStateList.valueOf(0xFFFFFFFF));
+    }
+
+    private void wireExtras() {
+        int[] tileIds = {R.id.tileTemp, R.id.tileRam, R.id.tilePing, R.id.tileBatt, R.id.tileCpu, R.id.tileGpu, R.id.tileNet};
+        int[] keys = {M_TEMP, M_RAM, M_PING, M_BATT, M_CPU, M_GPU, M_NET};
+        for (int i = 0; i < tileIds.length; i++) {
+            final int k = keys[i];
+            root.findViewById(tileIds[i]).setOnClickListener(new View.OnClickListener() {
+                @Override public void onClick(View v) { openSheet(k); }
+            });
+        }
+        root.findViewById(R.id.playCard).setOnClickListener(new View.OnClickListener() {
+            @Override public void onClick(View v) { openPlay(); }
+        });
+        View.OnClickListener close = new View.OnClickListener() {
+            @Override public void onClick(View v) { closeSheets(); }
+        };
+        sheetScrim.setOnClickListener(close);
+        root.findViewById(R.id.sheetClose).setOnClickListener(close);
+        root.findViewById(R.id.playClose).setOnClickListener(close);
+        root.findViewById(R.id.btnTestBreak).setOnClickListener(new View.OnClickListener() {
+            @Override public void onClick(View v) {
+                closeSheets();
+                showRemind("Kamu sudah bermain " + playDuration() + ". Minum air putih dan rehatkan mata biar tetap sehat.");
+            }
+        });
+        root.findViewById(R.id.btnRemindOk).setOnClickListener(new View.OnClickListener() {
+            @Override public void onClick(View v) { hideRemind(); }
+        });
+        root.findViewById(R.id.btnRemindLater).setOnClickListener(new View.OnClickListener() {
+            @Override public void onClick(View v) {
+                handler.removeCallbacks(breakTask);
+                breakAt = SystemClock.elapsedRealtime() + 5 * 60000L;
+                handler.postDelayed(breakTask, 5 * 60000L);
+                hideRemind();
+            }
+        });
+        for (int i = 0; i < 3; i++) {
+            final int lvl = i;
+            segViews[i].setOnClickListener(new View.OnClickListener() {
+                @Override public void onClick(View v) { setPower(lvl); }
+            });
+        }
+        buildBreakSegs();
+    }
+
+    // ---- nilai kotak metrik
+
+    private static float frac(int k, float v) {
+        switch (k) {
+            case M_TEMP: return (v - 25f) / 25f;
+            case M_PING: return 1f - v / 150f;
+            case M_NET: return (float) (Math.log10(1.0 + Math.max(0f, v)) / Math.log10(1.0 + 8192.0));
+            default: return v / 100f;
+        }
+    }
+
+    /** Tampilkan nilai di kotak (teks + batang) tanpa mencatat riwayat. */
+    private void showTile(int k, float v, String text) {
+        Metric m = metrics[k];
+        if (m == null) return;
+        curVal[k] = v;
+        if (!text.contentEquals(m.value.getText())) m.value.setText(text);
+        m.bar.setFraction(frac(k, v));
+        if (sheetOpen && sheetKey == k) updateSheet();
+    }
+
+    /** Catat satu titik riwayat; lembar detail yang sedang terbuka ikut menerimanya. */
+    private void pushHist(int k, float v) {
+        Metric m = metrics[k];
+        if (m == null) return;
+        curVal[k] = v;
+        m.spark.push(v);
+        if (sheetOpen && sheetKey == k && sheetSpark != null) {
+            sheetSpark.push(v);
+            updateSheet();
+        }
+    }
+
+    private void setTile(int k, float v, String text) {
+        showTile(k, v, text);
+        pushHist(k, v);
+    }
+
+    private float pingNow() {
+        NetProbe.Monitor m = netMon;
+        if (m == null) return Float.NaN;
+        NetProbe.Snapshot s = m.snapshot();
+        if (s.quality == NetProbe.Q_OFFLINE || s.quality == NetProbe.Q_NONE || s.ok < 1 || s.avg < 0) return Float.NaN;
+        return (float) s.avg;
+    }
+
+    private void updateFpsExtras(int fps) {
+        if (tvFrame != null) {
+            tvFrame.setText(fps > 0 ? String.format(Locale.US, "%.1f ms", 1000f / fps) : "--");
+        }
+        if (tvLow != null && fpsSpark != null) {
+            int n = fpsSpark.size();
+            if (fps >= 0 && n > 0) {
+                float lo = Float.MAX_VALUE;
+                for (int i = Math.max(0, n - 30); i < n; i++) lo = Math.min(lo, fpsSpark.get(i));
+                tvLow.setText(String.valueOf(Math.round(lo)));
+            } else {
+                tvLow.setText("--");
+            }
+        }
+        updateHint(fps);
+    }
+
+    /** Status singkat di bawah gauge: panas lebih penting daripada FPS. */
+    private void updateHint(int fps) {
+        if (tvHint == null) return;
+        SysInfo.Batt b = SysInfo.battery(this);
+        String h;
+        if (b.tempC >= 43f) h = "Panas";
+        else if (b.tempC >= 40f) h = "Hangat";
+        else if (fps < 0) h = "Stabil";
+        else if (fps >= 50) h = "Stabil";
+        else if (fps >= 35) h = "Cukup lancar";
+        else h = "Berat";
+        if (!h.contentEquals(tvHint.getText())) tvHint.setText(h);
+    }
+
+    // ---- lembar detail
+
+    private static int level(int k, float v) {
+        if (Float.isNaN(v)) return -1;
+        switch (k) {
+            case M_TEMP: return v < 41f ? 0 : (v < 44f ? 1 : 2);
+            case M_RAM: return v < 65f ? 0 : (v < 80f ? 1 : 2);
+            case M_PING: return v < 35f ? 0 : (v < 70f ? 1 : 2);
+            case M_BATT: return v > 60f ? 0 : (v > 30f ? 1 : 2);
+            case M_NET: return v >= 1f ? 0 : 1;
+            default: return v < 65f ? 0 : (v < 88f ? 1 : 2);
+        }
+    }
+
+    private String shortVal(int k, float x) {
+        if (Float.isNaN(x) || x == Float.MAX_VALUE) return "--";
+        switch (k) {
+            case M_TEMP: return Math.round(x) + "°";
+            case M_PING: return Math.round(x) + " ms";
+            case M_NET: return SysStats.speed((long) (x * 1024f));
+            default: return Math.round(x) + "%";
+        }
+    }
+
+    private String bigVal(int k, float x) {
+        if (Float.isNaN(x)) return "--";
+        if (k == M_NET) return SysStats.speed((long) (x * 1024f));
+        return String.valueOf(Math.round(x));
+    }
+
+    private void openSheet(int k) {
+        if (sheet == null) return;
+        hideRemindNow();
+        playOpen = false;
+        sheetPlay.setVisibility(View.GONE);
+        sheetKey = k;
+        sheetOpen = true;
+        sheetIcon.setImageResource(M_ICON[k]);
+        sheetTitle.setText(M_TITLE[k]);
+        sheetUnit.setText(M_UNIT[k]);
+        sheetSpark.clear();
+        sheetSpark.setColor(PanelStyle.accent(this));
+        sheetSpark.setFixedMax(M_FIXED[k], M_FLOOR[k]);
+        SparkView h = metrics[k].spark;
+        for (int i = 0; i < h.size(); i++) sheetSpark.push(h.get(i));
+        updateSheet();
+        slideIn(sheet);
+    }
+
+    private void updateSheet() {
+        if (!sheetOpen || sheetKey < 0) return;
+        int k = sheetKey;
+        float v = curVal[k];
+        sheetVal.setText(bigVal(k, v));
+        int lv = level(k, v);
+        String label = lv < 0 ? "Menunggu" : M_LABEL[k][lv];
+        int col = lv < 0 ? 0xFF9AA8C7 : LV_COLOR[lv];
+        sheetChip.setText(label);
+        sheetChip.setTextColor(col);
+        sheetChip.setBackground(PanelStyle.box(this, 0x24000000 | (col & 0xFFFFFF), 0x77000000 | (col & 0xFFFFFF), 99));
+        SparkView h = metrics[k].spark;
+        int n = h.size();
+        float mn = Float.MAX_VALUE, mx = -Float.MAX_VALUE, sum = 0f;
+        for (int i = 0; i < n; i++) {
+            float x = h.get(i);
+            mn = Math.min(mn, x);
+            mx = Math.max(mx, x);
+            sum += x;
+        }
+        sheetMin.setText(n > 0 ? shortVal(k, mn) : "--");
+        sheetAvg.setText(n > 0 ? shortVal(k, sum / n) : "--");
+        sheetMax.setText(n > 0 ? shortVal(k, mx) : "--");
+        sheetTip.setText(lv < 0 ? "Data belum masuk, tunggu beberapa detik." : M_TIP[k][lv]);
+    }
+
+    // ---- lembar waktu bermain
+
+    private String playDuration() {
+        long sec = Math.max(0, (SystemClock.elapsedRealtime() - sessionStart) / 1000);
+        long h = sec / 3600, m = (sec / 60) % 60;
+        if (h > 0) return h + " jam" + (m > 0 ? " " + m + " menit" : "");
+        return Math.max(1, m) + " menit";
+    }
+
+    private void openPlay() {
+        if (sheetPlay == null) return;
+        hideRemindNow();
+        sheetOpen = false;
+        sheet.setVisibility(View.GONE);
+        playOpen = true;
+        buildBreakSegs();
+        updateClock();
+        slideIn(sheetPlay);
+    }
+
+    private void buildBreakSegs() {
+        final LinearLayout c = root == null ? null : (LinearLayout) root.findViewById(R.id.breakSegs);
+        if (c == null) return;
+        int[] ec = PanelStyle.edgeColors(this);
+        c.setBackground(PanelStyle.box(this, 0xFF0C1016, 0xFF202A38, 15));
+        c.removeAllViews();
+        final int[] steps = {30, 45, 60, 0};
+        String[] names = {"30 mnt", "45 mnt", "60 mnt", "Mati"};
+        boolean on = Prefs.flag(this, "breakremind");
+        int cur = Prefs.get(this).getInt("break_min", 60);
+        for (int i = 0; i < 4; i++) {
+            final int step = steps[i];
+            boolean sel = on ? step == cur : step == 0;
+            TextView t = new TextView(this);
+            t.setText(names[i]);
+            t.setGravity(Gravity.CENTER);
+            t.setTextSize(12.5f);
+            t.setTypeface(android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.NORMAL));
+            t.setTextColor(sel ? 0xFFFFFFFF : 0xFF9AA8C7);
+            if (sel) t.setBackground(PanelStyle.grad(this, ec, 11));
+            t.setClickable(true);
+            t.setOnClickListener(new View.OnClickListener() {
+                @Override public void onClick(View v) {
+                    android.content.SharedPreferences.Editor ed = Prefs.get(GameService.this).edit();
+                    if (step == 0) {
+                        ed.putBoolean("breakremind", false).apply();
+                        handler.removeCallbacks(breakTask);
+                        breakAt = 0;
+                    } else {
+                        ed.putBoolean("breakremind", true).putInt("break_min", step).apply();
+                        scheduleBreak();
+                    }
+                    buildBreakSegs();
+                    updateClock();
+                }
+            });
+            LinearLayout.LayoutParams lp2 = new LinearLayout.LayoutParams(0, dp(36), 1f);
+            if (i > 0) lp2.setMarginStart(dp(4));
+            c.addView(t, lp2);
+        }
+    }
+
+    private final Runnable clockTask = new Runnable() {
+        @Override public void run() {
+            if (root == null || !expanded) return;
+            updateClock();
+            handler.postDelayed(this, 1000);
+        }
+    };
+
+    private void updateClock() {
+        if (root == null || tvPlay == null) return;
+        String hm = new java.text.SimpleDateFormat("HH:mm", Locale.US).format(new java.util.Date());
+        if (tvClock != null && !hm.contentEquals(tvClock.getText())) tvClock.setText(hm);
+        long sec = Math.max(0, (SystemClock.elapsedRealtime() - sessionStart) / 1000);
+        String t = String.format(Locale.US, "%02d:%02d:%02d", sec / 3600, (sec / 60) % 60, sec % 60);
+        tvPlay.setText(t);
+        boolean on = Prefs.flag(this, "breakremind");
+        int min = Prefs.get(this).getInt("break_min", 60);
+        tvBreakBadge.setText(on ? "Istirahat tiap " + min + " mnt" : "Pengingat mati");
+        float f = 0f;
+        long left = 0;
+        if (on && breakAt > 0) {
+            left = Math.max(0, breakAt - SystemClock.elapsedRealtime());
+            f = 1f - left / (min * 60000f);
+        }
+        barPlay.setFraction(f);
+        if (playOpen) {
+            tvPlayBig.setText(t);
+            tvNextBreak.setText(on && breakAt > 0
+                    ? String.format(Locale.US, "Istirahat berikutnya %02d:%02d", left / 60000, (left / 1000) % 60)
+                    : "Pengingat istirahat dimatikan");
+        }
+    }
+
+    // ---- animasi lembar
+
+    private void slideIn(View sh) {
+        sheetScrim.setVisibility(View.VISIBLE);
+        sh.setVisibility(View.VISIBLE);
+        boolean anim = Motion.enabled(this);
+        sheetScrim.setAlpha(anim ? 0f : 1f);
+        sh.setTranslationY(anim ? dp(320) : 0f);
+        sheetScrim.animate().alpha(1f).setDuration(anim ? 240 : 0).start();
+        sh.animate().translationY(0f).setDuration(anim ? 420 : 0)
+                .setInterpolator(new android.view.animation.OvershootInterpolator(0.6f)).start();
+        handler.removeCallbacks(autoHide);
+    }
+
+    private void closeSheets() {
+        if (sheet == null) return;
+        final View open = playOpen ? sheetPlay : (sheetOpen ? sheet : null);
+        sheetOpen = false;
+        playOpen = false;
+        sheetKey = -1;
+        boolean anim = Motion.enabled(this);
+        if (open == null) {
+            sheetScrim.setVisibility(View.GONE);
+            return;
+        }
+        sheetScrim.animate().alpha(0f).setDuration(anim ? 200 : 0).start();
+        open.animate().translationY(dp(320)).setDuration(anim ? 240 : 0)
+                .setInterpolator(new android.view.animation.AccelerateInterpolator(1.2f))
+                .withEndAction(new Runnable() {
+                    @Override public void run() {
+                        if (sheetOpen || playOpen) return;
+                        open.setVisibility(View.GONE);
+                        sheetScrim.setVisibility(View.GONE);
+                    }
+                }).start();
+        scheduleAutoHide(AUTO_HIDE_MS);
+    }
+
+    /** Sembunyikan semua lembar dan pengingat tanpa animasi (panel ditutup). */
+    private void hideOverlaysNow() {
+        sheetOpen = false;
+        playOpen = false;
+        remindOn = false;
+        sheetKey = -1;
+        if (sheet != null) {
+            sheet.animate().cancel();
+            sheet.setVisibility(View.GONE);
+            sheetPlay.animate().cancel();
+            sheetPlay.setVisibility(View.GONE);
+            sheetScrim.animate().cancel();
+            sheetScrim.setVisibility(View.GONE);
+            remind.animate().cancel();
+            remind.setVisibility(View.GONE);
+        }
+    }
+
+    // ---- pengingat istirahat
+
+    private void showRemind(String msg) {
+        if (root == null || remind == null) return;
+        sheetOpen = false;
+        playOpen = false;
+        sheet.setVisibility(View.GONE);
+        sheetPlay.setVisibility(View.GONE);
+        sheetScrim.setVisibility(View.GONE);
+        tvRemindText.setText(msg);
+        remindOn = true;
+        remind.setVisibility(View.VISIBLE);
+        boolean anim = Motion.enabled(this);
+        remind.setAlpha(anim ? 0f : 1f);
+        remind.animate().alpha(1f).setDuration(anim ? 300 : 0).start();
+        remindCard.setTranslationY(anim ? dp(24) : 0f);
+        remindCard.setScaleX(anim ? 0.94f : 1f);
+        remindCard.setScaleY(anim ? 0.94f : 1f);
+        remindCard.animate().translationY(0f).scaleX(1f).scaleY(1f).setDuration(anim ? 480 : 0)
+                .setInterpolator(new android.view.animation.OvershootInterpolator(0.8f)).start();
+        handler.removeCallbacks(autoHide);
+    }
+
+    private void hideRemind() {
+        if (!remindOn) return;
+        remindOn = false;
+        remind.animate().alpha(0f).setDuration(Motion.enabled(this) ? 240 : 0)
+                .withEndAction(new Runnable() {
+                    @Override public void run() {
+                        if (!remindOn) remind.setVisibility(View.GONE);
+                    }
+                }).start();
+        scheduleAutoHide(AUTO_HIDE_MS);
+    }
+
+    private void hideRemindNow() {
+        remindOn = false;
+        if (remind != null) {
+            remind.animate().cancel();
+            remind.setVisibility(View.GONE);
+        }
+    }
+
+    // ---- mode daya (Hemat / Seimbang / Performa)
+
+    private void setPower(final int lvl) {
+        if (root == null || lvl == PanelStyle.power(this)) return;
+        if (!ShizukuHelper.ready()) {
+            flashToast("Mode daya butuh Shizuku aktif");
+            return;
+        }
+        if (gamePkg == null || gamePkg.isEmpty()) {
+            flashToast("Game belum dikenali");
+            return;
+        }
+        Prefs.get(this).edit().putInt(PanelStyle.K_POWER, lvl).apply();
+        PanelStyle.apply(root, PanelStyle.opacity(this));
+        buildBreakSegs();
+        if (fpsSpark != null) fpsSpark.setColor(PanelStyle.accent(this));
+        toastIcon("Mode " + PanelStyle.POWER_NAME[lvl] + " diterapkan", R.drawable.ic_check, R.color.ok);
+        final Context app = getApplicationContext();
+        final String pkg = gamePkg;
+        new Thread(new Runnable() {
+            @Override public void run() {
+                GameBooster.setPowerProfile(app, pkg, lvl);
+            }
+        }).start();
+        scheduleAutoHide(AUTO_HIDE_MS);
     }
 
     // ---------------------------------------------------------------- data langsung
@@ -1171,44 +1682,27 @@ public class GameService extends Service {
     private void applyStats(SysStats.Snap s) {
         if (root == null) return;
 
-        Metric cpu = metrics[M_CPU];
         if (s.cpu >= 0) {
-            cpu.value.setText(s.cpu + "%");
+            setTile(M_CPU, s.cpu, String.valueOf(s.cpu));
             cpuSum += s.cpu;
             lastCpu = s.cpu;
             cpuN++;
-            cpu.spark.push(s.cpu);
-            cpu.sub.setText(s.cpuByFreq ? "perkiraan dari frekuensi" : "beban prosesor");
         } else {
-            cpu.value.setText("—");
-            cpu.sub.setText("tidak terbaca");
+            metrics[M_CPU].value.setText("—");
         }
 
-        Metric gpu = metrics[M_GPU];
         if (s.gpu >= 0) {
-            gpu.value.setText(s.gpu + "%");
+            setTile(M_GPU, s.gpu, String.valueOf(s.gpu));
             gpuSum += s.gpu;
             gpuN++;
-            gpu.spark.push(s.gpu);
-            String name = s.gpuModel != null ? s.gpuModel : "beban grafis";
-            gpu.sub.setText(s.gpuByFreq ? name + " • dari frekuensi" : name);
         } else {
-            gpu.value.setText("—");
-            gpu.sub.setText(ShizukuHelper.ready() ? "tidak tersedia di HP ini" : "butuh Shizuku");
+            metrics[M_GPU].value.setText("—");
         }
 
-        Metric net = metrics[M_NET];
         if (s.rxBps >= 0) {
-            net.value.setText(SysStats.speed(s.rxBps));
-            Icons.start(net.value, R.drawable.ic_arrow_down, 11, PanelStyle.accent(this));
-            net.spark.push(s.rxBps / 1024f);
-            net.sub.setText(SysStats.speed(s.txBps) + (netType.isEmpty() ? "" : "  •  " + netType));
-            Icons.start(net.sub, R.drawable.ic_arrow_up, 9, 0xB8FFFFFF);
+            setTile(M_NET, s.rxBps / 1024f, SysStats.speed(s.rxBps));
         } else {
-            net.value.setText("—");
-            Icons.clear(net.value);
-            net.sub.setText(netType);
-            Icons.clear(net.sub);
+            metrics[M_NET].value.setText("—");
         }
 
         int fps = lastFps;
@@ -1222,9 +1716,16 @@ public class GameService extends Service {
                 tvFps.setVisibility(View.GONE);
             }
         }
+        updateFpsExtras(fps);
 
-        // RAM ikut dicatat di siklus yang sama supaya keempat grafik sinkron.
-        metrics[M_RAM].spark.push(SysInfo.ram(this).usedPct);
+        // Riwayat suhu, RAM, baterai, dan ping dicatat di siklus yang sama supaya semua grafik sinkron.
+        SysInfo.Ram ram = SysInfo.ram(this);
+        SysInfo.Batt b = SysInfo.battery(this);
+        pushHist(M_RAM, ram.usedPct);
+        pushHist(M_TEMP, b.tempC);
+        pushHist(M_BATT, b.level);
+        float ping = pingNow();
+        if (!Float.isNaN(ping)) pushHist(M_PING, ping);
     }
 
     private static String fpsReason(int code) {
@@ -1265,6 +1766,7 @@ public class GameService extends Service {
         btnRec.setBackground(PanelStyle.recButton(this, recording, PanelStyle.opacity(this)));
         icRec.setImageResource(recording ? R.drawable.ic_stop_sq : R.drawable.ic_record);
         if (!recording) tvRec.setText("Rekam");
+        tvRec.setVisibility(recording ? View.VISIBLE : View.GONE);   // saat merekam, pewaktu tampil di samping ikon
         if (tvRecStop != null) tvRecStop.setVisibility(View.GONE);
         View clean = root == null ? null : root.findViewById(R.id.btnClean);
         if (clean != null) clean.setVisibility(recording ? View.GONE : View.VISIBLE);
@@ -1517,6 +2019,10 @@ public class GameService extends Service {
         }
         setIfChanged(tvNetLabel, label, labelColor);
         setIfChanged(tvNetGame, val, color);
+        Metric pm = metrics[M_PING];
+        if (pm != null && pm.bar != null) {
+            pm.bar.setFraction(s.quality == NetProbe.Q_OFFLINE || s.avg < 0 ? 0f : 1f - (float) s.avg / 150f);
+        }
     }
 
     /** Ikon dan teks status internet di panel: hijau jika fokus ke game aktif. */
@@ -1534,7 +2040,7 @@ public class GameService extends Service {
         icNetFocus.setColorFilter(color);
     }
 
-    /** Suhu (dari baterai) diperbarui saat level/suhu berubah; ikon baterai sudah tidak dipakai. */
+    /** Suhu dan baterai diperbarui saat levelnya berubah. */
     private void updateBattery() {
         if (root == null) return;
         updateTemp();
@@ -1542,10 +2048,9 @@ public class GameService extends Service {
 
     private void updateTemp() {
         SysInfo.Batt b = SysInfo.battery(this);
-        tvTemp.setText(String.format(Locale.US, "%.1f°C", b.tempC));
-        tvTemp.setTextColor(0xFFFFFFFF);
-        tvHint.setText(b.tempC >= 43f ? "Panas" : (b.tempC >= 40f ? "Hangat" : "Stabil"));
-        if (tvBatt != null) tvBatt.setText(b.level + "%");
+        showTile(M_TEMP, b.tempC, String.valueOf(Math.round(b.tempC)));
+        showTile(M_BATT, b.level, String.valueOf(b.level));
+        updateHint(lastFps);
     }
 
     /** Gagang bernapas pelan dan sesekali bergeser sedikit ke dalam supaya mudah ditemukan. */
@@ -1566,7 +2071,7 @@ public class GameService extends Service {
 
     private boolean adaptInit = false, adaptLand = false;
 
-    /** Dua susunan ukuran (desain v7): portrait 288 dp, lanskap 304 dp dengan ring dan jarak lebih kecil. */
+    /** Lebar kartu: sama di portrait dan lanskap; ScaleFrame memperkecil kartu bila layar pendek. */
     private void applyAdapt() {
         if (root == null) return;
         boolean land = getResources().getConfiguration().screenHeightDp < 520;
@@ -1576,21 +2081,6 @@ public class GameService extends Service {
         cardWDp = land ? CARD_W_LAND_DP : CARD_W_PORTRAIT_DP;
         card.getLayoutParams().width = dp(cardWDp);
         card.requestLayout();
-        View ring = root.findViewById(R.id.fpsRing);
-        ring.getLayoutParams().width = dp(land ? 80 : 116);
-        ring.getLayoutParams().height = dp(land ? 80 : 116);
-        ring.requestLayout();
-        View hero = root.findViewById(R.id.heroCard);
-        hero.setPadding(0, dp(land ? 6 : 10), 0, dp(land ? 2 : 4));
-        for (Metric m : metrics) {
-            if (m == null) continue;
-            ((View) m.spark.getParent()).setPadding(0, dp(land ? 1 : 2), 0, dp(land ? 1 : 2));
-        }
-        View dock = root.findViewById(R.id.dock);
-        if (dock != null) {
-            ((ViewGroup.MarginLayoutParams) dock.getLayoutParams()).topMargin = dp(land ? 8 : 10);
-            dock.requestLayout();
-        }
     }
 
     /** Pengecilan di layar pendek kini dilakukan ScaleFrame saat mengukur. */
@@ -1625,7 +2115,6 @@ public class GameService extends Service {
     private void refresh() {
         if (root == null) return;
         SysInfo.Ram r = SysInfo.ram(this);
-        SysInfo.Batt b = SysInfo.battery(this);
         netType = SysStats.networkType(this);
 
         String gp = (gamePkg != null && !gamePkg.isEmpty()) ? gamePkg : curFg;
@@ -1639,9 +2128,7 @@ public class GameService extends Service {
             }
         }
 
-        Metric ram = metrics[M_RAM];
-        ram.value.setText(r.usedPct + "%");
-        ram.sub.setText(String.format(Locale.US, "%d / %d MB", r.usedMb, r.totalMb));
+        showTile(M_RAM, r.usedPct, String.format(Locale.US, "%.1f", r.usedMb / 1024f).replace('.', ','));
 
         updateTemp();
         updateNetGame();

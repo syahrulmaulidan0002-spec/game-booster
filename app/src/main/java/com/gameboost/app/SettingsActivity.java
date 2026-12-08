@@ -102,23 +102,20 @@ public class SettingsActivity extends Activity {
     private final Handler ui = new Handler(Looper.getMainLooper());
     private View previewRoot;
     private SparkView previewFps;
-    private SparkView[] previewSparks;
     private TextView[] previewVals;
     private int previewTick = 0;
     private final Runnable previewStep = new Runnable() {
         @Override public void run() {
             previewTick++;
             double t = previewTick * 0.5;
-            float[] v = {
-                    (float) (45 + 30 * Math.sin(t) + 8 * Math.sin(t * 2.7)),
-                    (float) (55 + 25 * Math.sin(t * 0.8 + 1) + 6 * Math.sin(t * 3.1)),
-                    (float) (62 + 8 * Math.sin(t * 0.4) + 3 * Math.sin(t * 2)),
-                    (float) (180 + 140 * Math.sin(t * 0.9 + 2) + 40 * Math.sin(t * 3))};
-            String[] txt = {Math.round(v[0]) + "%", Math.round(v[1]) + "%", Math.round(v[2]) + "%",
-                    Math.max(1, Math.round(v[3])) + " KB/s"};
-            for (int i = 0; i < 4; i++) {
-                previewSparks[i].push(Math.max(0f, v[i]));
-                previewVals[i].setText(txt[i]);
+            float cpu = (float) (40 + 25 * Math.sin(t) + 8 * Math.sin(t * 2.7));
+            float gpu = (float) (50 + 22 * Math.sin(t * 0.8 + 1) + 6 * Math.sin(t * 3.1));
+            float[] v = {cpu, gpu};
+            int[] bars = {R.id.barCpu, R.id.barGpu};
+            for (int i = 0; i < 2; i++) {
+                previewVals[i].setText(String.valueOf(Math.max(1, Math.round(v[i]))));
+                MiniBar b = previewRoot.findViewById(bars[i]);
+                if (b != null) b.setFraction(v[i] / 100f);
             }
             if (previewFps != null) previewFps.push((float) (58 + 3 * Math.sin(t * 1.3) + 1.5 * Math.sin(t * 3.7)));
             ui.postDelayed(this, 1300);
@@ -197,33 +194,25 @@ public class SettingsActivity extends Activity {
         pr.findViewById(R.id.handle).setVisibility(View.GONE);
         pr.findViewById(R.id.card).setVisibility(View.VISIBLE);
         pr.findViewById(R.id.btnCollapse).setVisibility(View.INVISIBLE);
+        pr.findViewById(R.id.btnStop).setVisibility(View.INVISIBLE);
         ((TextView) pr.findViewById(R.id.tvGame)).setText("Block Blast");
-        ((TextView) pr.findViewById(R.id.tvBatt)).setText("78%");
-        ((TextView) pr.findViewById(R.id.tvTemp)).setText("36.2°C");
-        ((FpsRing) pr.findViewById(R.id.fpsRing)).setFps(60);
-        ((TextView) pr.findViewById(R.id.tvNetFocus)).setText("Fokus ke game");
+        ((TextView) pr.findViewById(R.id.tvClock)).setText("20:41");
+        ((TextView) pr.findViewById(R.id.tvLow)).setText("52");
+        ((TextView) pr.findViewById(R.id.tvFrame)).setText("16,7 ms");
+        ((TextView) pr.findViewById(R.id.tvPlay)).setText("00:42:10");
         ((TextView) pr.findViewById(R.id.tvHint)).setText("Stabil");
-        ((TextView) pr.findViewById(R.id.tvNetGame)).setText("32 ms");
-        ((TextView) pr.findViewById(R.id.tvNetLabel)).setText("Net 5 GHz");
-        ((ImageView) pr.findViewById(R.id.icNetFocus)).setImageTintList(ColorStateList.valueOf(0xFF30D158));
-
-        LinearLayout r1 = pr.findViewById(R.id.gridRow1);
-        LinearLayout r2 = pr.findViewById(R.id.gridRow2);
-        View[] cells = {
-                PanelStyle.addCell(r1, "CPU", 0xFF0A84FF, 100f, 1f),
-                PanelStyle.addCell(r1, "GPU", 0xFFBF5AF2, 100f, 1f),
-                PanelStyle.addCell(r2, "RAM", 0xFF30D158, 100f, 1f),
-                PanelStyle.addCell(r2, "INTERNET", 0xFFFF9F0A, 0f, 64f)};
+        ((FpsRing) pr.findViewById(R.id.fpsRing)).setFps(60);
+        String[][] tv = {{"tvTemp", "36"}, {"tvRam", "3,1"}, {"tvNetGame", "32 ms"}, {"tvBatt", "78"}, {"tvNetSpeed", "120 KB/s"}};
+        float[] fr = {0.45f, 0.5f, 0.78f, 0.78f, 0.4f};
+        int[] barIds = {R.id.barTemp, R.id.barRam, R.id.barPing, R.id.barBatt, R.id.barNet};
+        for (int i = 0; i < tv.length; i++) {
+            ((TextView) pr.findViewById(getResources().getIdentifier(tv[i][0], "id", getPackageName()))).setText(tv[i][1]);
+            ((MiniBar) pr.findViewById(barIds[i])).setFraction(fr[i]);
+        }
+        previewVals = new TextView[]{pr.findViewById(R.id.tvCpu), pr.findViewById(R.id.tvGpu)};
         previewFps = pr.findViewById(R.id.fpsSpark);
         previewFps.setColor(PanelStyle.accent(this));
         previewFps.setFixedMax(70f, 1f);
-        previewSparks = new SparkView[4];
-        previewVals = new TextView[4];
-        for (int i = 0; i < 4; i++) {
-            previewSparks[i] = cells[i].findViewById(R.id.cellSpark);
-            previewVals[i] = cells[i].findViewById(R.id.cellValue);
-            ((TextView) cells[i].findViewById(R.id.cellSub)).setText(i == 3 ? "unduh" : "stabil");
-        }
         for (int i = 0; i < 12; i++) previewStep.run();   // isi awal supaya grafik langsung terlihat
         ui.removeCallbacks(previewStep);
 
@@ -283,8 +272,8 @@ public class SettingsActivity extends Activity {
         refresh[0] = () -> {
             final int mode = prefs.getInt(PanelStyle.K_MODE, 0);
             modeRow.removeAllViews();
-            String[] names = {"Satu warna", "Kombinasi"};
-            for (int i = 0; i < 2; i++) {
+            String[] names = {"Satu warna", "Kombinasi", "Otomatis"};
+            for (int i = 0; i < 3; i++) {
                 final int m = i;
                 TextView t = Ui.tv(this, names[i], 13.5f, i == mode ? 0xFFFFFFFF : 0xFFB0B0B8, i == mode);
                 t.setGravity(Gravity.CENTER);
@@ -295,14 +284,14 @@ public class SettingsActivity extends Activity {
                     refresh[0].run();
                 });
                 LinearLayout.LayoutParams lp = Ui.lp(0, Ui.dp(this, 38), 1f);
-                if (i == 1) lp.setMarginStart(Ui.dp(this, 8));
+                if (i > 0) lp.setMarginStart(Ui.dp(this, 8));
                 modeRow.addView(t, lp);
             }
             holder.removeAllViews();
             hueBox.setVisibility(mode == 0 ? View.VISIBLE : View.GONE);
             if (mode == 0) {
                 int cur = prefs.getInt(PanelStyle.K_SINGLE, PanelStyle.SINGLE[0]);
-                for (int r = 0; r < 2; r++) {
+                for (int r = 0; r < 3; r++) {
                     LinearLayout row = Ui.hbox(this);
                     for (int k = 0; k < 4; k++) {
                         final int col = PanelStyle.SINGLE[r * 4 + k];
@@ -328,9 +317,22 @@ public class SettingsActivity extends Activity {
                     }
                     holder.addView(row);
                 }
+            } else if (mode == 2) {
+                for (int i = 0; i < 3; i++) {
+                    int[] cs = PanelStyle.AUTO[i];
+                    GradientDrawable d = new GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT, cs);
+                    d.setCornerRadius(Ui.dp(this, 12));
+                    TextView t = Ui.tv(this, PanelStyle.POWER_NAME[i], 13, 0xFFFFFFFF, true);
+                    t.setGravity(Gravity.CENTER);
+                    t.setShadowLayer(3, 0, 1, 0x99000000);
+                    t.setBackground(d);
+                    LinearLayout.LayoutParams lp = Ui.lp(0, Ui.dp(this, 44), 1f);
+                    if (i > 0) lp.setMarginStart(Ui.dp(this, 8));
+                    holder.addView(t, lp);
+                }
             } else {
                 int cur = prefs.getInt(PanelStyle.K_COMBO, 0);
-                for (int r = 0; r < 3; r++) {
+                for (int r = 0; r < (PanelStyle.COMBO.length + 1) / 2; r++) {
                     LinearLayout row = Ui.hbox(this);
                     for (int k = 0; k < 2; k++) {
                         final int idx = r * 2 + k;

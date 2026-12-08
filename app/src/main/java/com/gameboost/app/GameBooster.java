@@ -50,6 +50,7 @@ final class GameBooster {
     private static final String KEY_NET_PREV = "net_prev_restrict";
     private static final String KEY_NET_UID = "net_uid_added";
     private static final String KEY_RR_CHANGED = "rr_changed";
+    private static final String KEY_POWER_ONLY = "power_only";   // perf_active hanya demi "cmd game reset" (mode Hemat/Seimbang)
     private static final String KEY_PREV_LOW_POWER = "prev_low_power";
     private static final Pattern SAFE_PKG = Pattern.compile("[A-Za-z0-9._]+");
 
@@ -405,7 +406,7 @@ final class GameBooster {
         Context app = ctx.getApplicationContext();
         SharedPreferences sp = state(app);
         ContentResolver cr = app.getContentResolver();
-        boolean already = sp.getBoolean(KEY_PERF_ACTIVE, false);
+        boolean already = sp.getBoolean(KEY_PERF_ACTIVE, false) && !sp.getBoolean(KEY_POWER_ONLY, false);
 
         StringBuilder sb = new StringBuilder();
         SharedPreferences.Editor ed = sp.edit();
@@ -445,9 +446,36 @@ final class GameBooster {
 
         ed.putString(KEY_PERF_GAME, gamePkg);
         ed.putBoolean(KEY_PERF_ACTIVE, true);
+        ed.putBoolean(KEY_POWER_ONLY, false);
         ed.apply();
 
         ShizukuHelper.exec(sb.toString());
+    }
+
+    /**
+     * Mode daya dari panel: 0 Hemat, 1 Seimbang, 2 Performa. Performa = mode performa penuh.
+     * Hemat dan Seimbang melepas kunci refresh rate dan warna, lalu memilih mode game sistem
+     * (Android 12+: "battery" atau "standard"). Semua dikembalikan saat sesi selesai.
+     * Jalankan di thread background.
+     */
+    static synchronized void setPowerProfile(Context ctx, String gamePkg, int level) {
+        if (!ShizukuHelper.ready() || gamePkg == null || !SAFE_PKG.matcher(gamePkg).matches()) return;
+        if (level >= 2) {
+            enablePerf(ctx, gamePkg);
+            return;
+        }
+        Context app = ctx.getApplicationContext();
+        SharedPreferences sp = state(app);
+        StringBuilder sb = new StringBuilder();
+        if (sp.getBoolean(KEY_PERF_ACTIVE, false) && !sp.getBoolean(KEY_POWER_ONLY, false)) {
+            appendPerfRestore(sp, sb);   // lepas kunci refresh rate, warna, dan mode performa
+        }
+        if (Build.VERSION.SDK_INT >= 31) {
+            sb.append("cmd game mode ").append(level == 0 ? "battery" : "standard").append(' ').append(gamePkg).append('\n');
+        }
+        sp.edit().putString(KEY_PERF_GAME, gamePkg).putBoolean(KEY_PERF_ACTIVE, true).putBoolean(KEY_POWER_ONLY, true)
+                .putBoolean(KEY_RR_CHANGED, false).putBoolean(KEY_SAT_ACTIVE, false).apply();
+        if (sb.length() > 0) ShizukuHelper.exec(sb.toString());
     }
 
     /** Kembalikan warna layar ke normal sekarang (tombol "Reset warna"). Jalankan di thread background. */
@@ -464,7 +492,8 @@ final class GameBooster {
      */
     static void setRecordingScale(Context ctx, String gamePkg, boolean recording) {
         Context app = ctx.getApplicationContext();
-        if (!ShizukuHelper.ready() || !state(app).getBoolean(KEY_PERF_ACTIVE, false)) return;
+        if (!ShizukuHelper.ready() || !state(app).getBoolean(KEY_PERF_ACTIVE, false)
+                || state(app).getBoolean(KEY_POWER_ONLY, false)) return;
         StringBuilder sb = new StringBuilder();
         SharedPreferences pr = Prefs.get(app);
         // Resolusi game 100% saat merekam hanya bila dipilih (preset Seimbang/Tajam).
