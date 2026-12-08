@@ -32,7 +32,7 @@ public class BarChartView extends View {
     public BarChartView(Context c) {
         super(c);
         unit = c.getResources().getDisplayMetrics().density;
-        grid.setColor(0x1AFFFFFF);
+        grid.setColor(Ui.ov(0x1F));
         grid.setStrokeWidth(Math.max(1f, unit * 0.6f));
     }
 
@@ -98,7 +98,7 @@ public class BarChartView extends View {
         if (n == 0) return;
 
         txt.setTextSize(10 * unit);
-        txt.setColor(0x80FFFFFF);
+        txt.setColor(Ui.ov(0xB3));
         txt.setTextAlign(Paint.Align.RIGHT);
         int ticks = (int) (max / 60f);
         int step = ticks > 4 ? (int) Math.ceil(ticks / 3.0) : 1;
@@ -121,20 +121,20 @@ public class BarChartView extends View {
                 if (today) {
                     bar.setShader(new LinearGradient(0, r.top, 0, base, 0xFF0A84FF, 0xFF5E5CE6, Shader.TileMode.CLAMP));
                 } else {
-                    bar.setShader(new LinearGradient(0, r.top, 0, base, 0x57FFFFFF, 0x1AFFFFFF, Shader.TileMode.CLAMP));
+                    bar.setShader(new LinearGradient(0, r.top, 0, base, Ui.ov(0x59), Ui.ov(0x26), Shader.TileMode.CLAMP));
                 }
                 float rad = Math.min(bw / 2f, 7 * unit);
                 c.drawRoundRect(r, rad, rad, bar);
                 bar.setShader(null);
             } else {
-                bar.setColor(0x24FFFFFF);
+                bar.setColor(Ui.ov(0x2E));
                 r.set(x, base - 3 * unit, x + bw, base);
                 c.drawRoundRect(r, 1.5f * unit, 1.5f * unit, bar);
             }
             if (i < labels.length && (i % labelEvery == 0 || i == hi)) {
                 txt.setTextAlign(Paint.Align.CENTER);
                 txt.setTextSize(11 * unit);
-                txt.setColor(today ? 0xFFFFFFFF : 0x8CFFFFFF);
+                txt.setColor(today ? Ui.TEXT : Ui.ov(0xB3));
                 txt.setFakeBoldText(today);
                 c.drawText(labels[i], x + bw / 2f, H - 5 * unit, txt);
                 txt.setFakeBoldText(false);
@@ -146,10 +146,10 @@ public class BarChartView extends View {
                 float tw = txt.measureText(s) + 14 * unit;
                 float cx = Math.min(Math.max(x + bw / 2f, tw / 2f), usable - tw / 2f + axisW * 0.5f);
                 float y = r.top - 6 * unit;
-                pill.setColor(0xFFFFFFFF);
+                pill.setColor(Ui.TEXT);
                 RectF pr = new RectF(cx - tw / 2f, y - 19 * unit, cx + tw / 2f, y);
                 c.drawRoundRect(pr, 9.5f * unit, 9.5f * unit, pill);
-                txt.setColor(0xFF000000);
+                txt.setColor(Tone.dark ? 0xFF000000 : 0xFFFFFFFF);
                 txt.setTextAlign(Paint.Align.CENTER);
                 c.drawText(s, cx, y - 6 * unit, txt);
                 txt.setFakeBoldText(false);

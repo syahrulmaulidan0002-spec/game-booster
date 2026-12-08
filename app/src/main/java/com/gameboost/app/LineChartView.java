@@ -180,7 +180,7 @@ public class LineChartView extends View {
         float left = 0, right = W - axisW - (compact ? 12 * u : 8 * u);
 
         if (pts.size() < 2) {
-            txt.setColor(0x80FFFFFF);
+            txt.setColor(Ui.ov(0xB3));
             txt.setTextSize(12 * u);
             txt.setTextAlign(Paint.Align.CENTER);
             c.drawText(emptyText, W / 2f, H / 2f, txt);
@@ -192,11 +192,11 @@ public class LineChartView extends View {
         float xStep = (right - left) / (n - 1);
 
         // garis bantu putus-putus + label sumbu tegak
-        grid.setColor(0x14FFFFFF);
+        grid.setColor(Ui.ov(0x1F));
         grid.setStrokeWidth(Math.max(1f, u * 0.9f));
         grid.setPathEffect(new DashPathEffect(new float[]{2 * u, 6 * u}, 0));
         txt.setTextSize(10.5f * u);
-        txt.setColor(0x66FFFFFF);
+        txt.setColor(Ui.ov(0x99));
         txt.setTextAlign(Paint.Align.RIGHT);
         for (int g = 1; g <= 3; g++) {
             float val = yMax * g / 3f;
@@ -263,7 +263,7 @@ public class LineChartView extends View {
         float totalMin = (v.length - 1) * stepS / 60f;
         txt.setTextAlign(Paint.Align.CENTER);
         txt.setTextSize(10.5f * u);
-        txt.setColor(0x66FFFFFF);
+        txt.setColor(Ui.ov(0x99));
         int labels = 4;
         for (int k = 0; k <= labels; k++) {
             float x = left + (right - left) * k / labels;

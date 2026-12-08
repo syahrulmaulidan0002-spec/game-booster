@@ -74,7 +74,7 @@ public class NetTestActivity extends Activity {
 
     @Override
     protected void attachBaseContext(android.content.Context base) {
-        super.attachBaseContext(Tone.wrapDark(base));
+        super.attachBaseContext(Tone.wrap(base));
     }
 
     @Override
@@ -309,7 +309,7 @@ public class NetTestActivity extends Activity {
             stepDot[i].setVisibility(View.VISIBLE);
         } else {
             p.setBackground(null);
-            stepName[i].setTextColor(Ui.ov(0x73));
+            stepName[i].setTextColor(Ui.ov(0xA6));
             chk.setVisibility(View.GONE);
             stepDot[i].setVisibility(View.GONE);
         }

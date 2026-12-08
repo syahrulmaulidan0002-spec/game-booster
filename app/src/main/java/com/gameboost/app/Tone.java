@@ -40,7 +40,7 @@ final class Tone {
         boolean d = forceDark || m == 2 || (m == 0 && sysDark);
         dark = d;
         Ui.TEXT = d ? 0xFFFFFFFF : 0xFF15181F;
-        Ui.MUTED = d ? 0x8CFFFFFF : 0x99151821;
+        Ui.MUTED = d ? 0x8CFFFFFF : 0xBF151821;
         Configuration cfg = new Configuration(cur);
         cfg.uiMode = (cfg.uiMode & ~Configuration.UI_MODE_NIGHT_MASK)
                 | (d ? Configuration.UI_MODE_NIGHT_YES : Configuration.UI_MODE_NIGHT_NO);
