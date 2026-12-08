@@ -34,6 +34,11 @@
         android:layout_height="wrap_content"
         android:visibility="gone">
 
+        <com.gameboost.app.PanelScroll
+            android:id="@+id/cardScroll"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content">
+
         <LinearLayout
             android:id="@+id/cardBody"
             android:layout_width="match_parent"
@@ -273,7 +278,7 @@
         <FrameLayout
             android:id="@+id/playCard"
             android:layout_width="match_parent"
-            android:layout_height="64dp"
+            android:layout_height="78dp"
             android:layout_marginTop="12dp"
             android:clickable="true">
 
@@ -281,7 +286,11 @@
                 android:id="@+id/fpsSpark"
                 android:layout_width="match_parent"
                 android:layout_height="match_parent"
-                android:alpha="0.55" />
+                android:layout_marginStart="2dp"
+                android:layout_marginTop="46dp"
+                android:layout_marginEnd="2dp"
+                android:layout_marginBottom="14dp"
+                android:alpha="0.7" />
 
             <TextView
                 android:layout_width="wrap_content"
@@ -961,6 +970,7 @@
             </LinearLayout>
         </LinearLayout>
         </LinearLayout>
+        </com.gameboost.app.PanelScroll>
 
         <!-- Latar redup di belakang lembar detail dan pengingat -->
         <View

@@ -219,7 +219,7 @@ public class NetTestActivity extends Activity {
             chk.setVisibility(View.GONE);
             pill.addView(chk, Ui.lp(Ui.dp(this, 15), Ui.dp(this, 15)));
             View dot = new View(this);
-            dot.setBackground(Ui.fill(this, 0xB3000000, 100));
+            dot.setBackground(Ui.fill(this, 0xFFFFFFFF, 100));
             dot.setVisibility(View.GONE);
             LinearLayout.LayoutParams dlp = Ui.lp(Ui.dp(this, 7), Ui.dp(this, 7));
             dlp.setMarginEnd(Ui.dp(this, 6));
@@ -303,7 +303,8 @@ public class NetTestActivity extends Activity {
             }
         } else if (i == cur) {
             p.setBackground(Ui.fill(this, PH_A[i], 100));
-            stepName[i].setTextColor(0xFF000000);
+            stepName[i].setTextColor(0xFFFFFFFF);
+            stepName[i].setShadowLayer(3f, 0f, 1f, 0x80000000);
             chk.setVisibility(View.GONE);
             stepDot[i].setVisibility(View.VISIBLE);
         } else {
@@ -547,6 +548,24 @@ public class NetTestActivity extends Activity {
                 .withEndAction(reveal).start();
     }
 
+    /** Teks di atas kartu gelap: tanpa penggelapan warna aksen. */
+    private TextView lightTv(String t, float sp, int color, boolean bold) {
+        TextView v = Ui.tv(this, t, sp, 0xFFFFFFFF, bold);
+        v.setTextColor(color);
+        return v;
+    }
+
+    /** Kartu gelap kebiruan dengan semburat warna kualitas; teks putih di atasnya terbaca di tema terang maupun gelap. */
+    private GradientDrawable darkCard(int accent, float radiusDp) {
+        int mix = 0xFF000000 | ((((accent >> 16) & 0xFF) * 30 / 100 + 0x10 * 70 / 100) << 16)
+                | ((((accent >> 8) & 0xFF) * 30 / 100 + 0x18 * 70 / 100) << 8)
+                | (((accent & 0xFF) * 30 / 100 + 0x26 * 70 / 100));
+        GradientDrawable g = new GradientDrawable(GradientDrawable.Orientation.TL_BR, new int[]{mix, 0xFF101826});
+        g.setCornerRadius(Ui.dp(this, radiusDp));
+        g.setStroke(Math.max(1, Ui.dp(this, 0.5f)), tint(accent, 0x66));
+        return g;
+    }
+
     private static int tint(int c, int a) {
         return (c & 0x00FFFFFF) | (a << 24);
     }
@@ -562,11 +581,7 @@ public class NetTestActivity extends Activity {
         // kartu vonis: lingkaran centang besar dengan cincin cahaya
         LinearLayout v = Ui.hbox(this);
         v.setPadding(Ui.dp(this, 18), Ui.dp(this, 18), Ui.dp(this, 18), Ui.dp(this, 18));
-        GradientDrawable vb = new GradientDrawable(GradientDrawable.Orientation.TL_BR,
-                new int[]{tint(qc, 0x4D), tint(Ui.CYAN, 0x1A)});
-        vb.setCornerRadius(Ui.dp(this, 28));
-        vb.setStroke(Math.max(1, Ui.dp(this, 0.5f)), tint(qc, 0x66));
-        v.setBackground(vb);
+        v.setBackground(darkCard(accent, 28));
         FrameLayout ring = new FrameLayout(this);
         ring.setBackground(Ui.fill(this, tint(accent, 0x2E), 100));
         FrameLayout badge = new FrameLayout(this);
@@ -580,11 +595,13 @@ public class NetTestActivity extends Activity {
         v.addView(ring, Ui.lp(Ui.dp(this, 66), Ui.dp(this, 66)));
         LinearLayout vt = Ui.vbox(this);
         vt.setPadding(Ui.dp(this, 14), 0, 0, 0);
-        vt.addView(Ui.tv(this, title(o.q), 18, Ui.TEXT, true));
+        vt.addView(lightTv(title(o.q), 18, 0xFFFFFFFF, true));
         TextView vs = Ui.tv(this, ps.ok > 0 ? "Ping " + fmt(ps.avg) + " ms, "
                 + (ps.lossPct() <= 0.0 ? "tidak ada paket hilang"
                 : "paket hilang " + String.format(Locale.US, "%.0f%%", ps.lossPct()))
-                : "Tidak ada balasan dari server uji", 13, Ui.ov(0xA6), false);
+                
+                : "Tidak ada balasan dari server uji", 13, 0xFFFFFFFF, false);
+        vs.setTextColor(0xD9FFFFFF);
         vs.setLineSpacing(Ui.dp(this, 2), 1f);
         vt.addView(vs, Ui.lpMargin(this, WRAP, WRAP, 3, 0));
         v.addView(vt, Ui.lp(0, WRAP, 1f));
@@ -691,13 +708,14 @@ public class NetTestActivity extends Activity {
     }
 
     private View linkCard(NetProbe.Link l) {
-        LinearLayout c = Ui.card(this, 14, 22);
+        LinearLayout c = Ui.vbox(this);
         c.setPadding(Ui.dp(this, 16), Ui.dp(this, 14), Ui.dp(this, 16), Ui.dp(this, 14));
         LinearLayout r = Ui.hbox(this);
         boolean slow = l.wifi && "2.4 GHz".equals(l.band);
         int col = l.wifi ? (slow ? Ui.ORANGE : Ui.GREEN) : Ui.CYAN;
         FrameLayout chip = new FrameLayout(this);
-        chip.setBackground(Ui.fill(this, tint(col, 0x29), 12));
+        c.setBackground(darkCard(col, 22));
+        chip.setBackground(Ui.fill(this, tint(col, 0x40), 12));
         ImageView wi = new ImageView(this);
         wi.setImageResource(R.drawable.ic_n_wifi);
         wi.setColorFilter(col);
@@ -707,11 +725,11 @@ public class NetTestActivity extends Activity {
         LinearLayout mid = Ui.vbox(this);
         mid.setPadding(Ui.dp(this, 12), 0, Ui.dp(this, 8), 0);
         LinearLayout nameRow = Ui.hbox(this);
-        nameRow.addView(Ui.tv(this, l.wifi ? "Wi-Fi" : (l.cellular ? "Data seluler" : "Jaringan"), 14, Ui.TEXT, true));
+        nameRow.addView(lightTv(l.wifi ? "Wi-Fi" : (l.cellular ? "Data seluler" : "Jaringan"), 14, 0xFFFFFFFF, true));
         if (l.wifi && !l.band.isEmpty()) {
-            TextView b = Ui.tv(this, l.band, 11, col, true);
+            TextView b = lightTv(l.band, 11, 0xFFFFFFFF, true);
             b.setPadding(Ui.dp(this, 9), Ui.dp(this, 2), Ui.dp(this, 9), Ui.dp(this, 2));
-            b.setBackground(Ui.fill(this, tint(col, 0x29), 100));
+            b.setBackground(Ui.fill(this, tint(col, 0x66), 100));
             nameRow.addView(b, Ui.lpMargin(this, ViewGroup.LayoutParams.WRAP_CONTENT,
                     ViewGroup.LayoutParams.WRAP_CONTENT, 0, 8));
         }
@@ -722,7 +740,7 @@ public class NetTestActivity extends Activity {
         } else {
             detail = l.cellular ? "Sinyal dan kecepatan link hanya tersedia untuk Wi-Fi" : "Informasi Wi-Fi tidak tersedia";
         }
-        TextView dt = Ui.tv(this, detail, 12, Ui.MUTED, false);
+        TextView dt = lightTv(detail, 12, 0xC8FFFFFF, false);
         mid.addView(dt, Ui.lpMargin(this, ViewGroup.LayoutParams.WRAP_CONTENT,
                 ViewGroup.LayoutParams.WRAP_CONTENT, 2, 0));
         r.addView(mid, Ui.lp(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
@@ -738,7 +756,7 @@ public class NetTestActivity extends Activity {
         bars.setGravity(Gravity.BOTTOM);
         for (int i = 0; i < 4; i++) {
             View b = new View(this);
-            b.setBackground(Ui.fill(this, i < level ? on : Ui.ov(0x26), 2));
+            b.setBackground(Ui.fill(this, i < level ? on : 0x40FFFFFF, 2));
             LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(Ui.dp(this, 5), Ui.dp(this, 6 + i * 4));
             if (i > 0) lp.setMarginStart(Ui.dp(this, 3));
             bars.addView(b, lp);

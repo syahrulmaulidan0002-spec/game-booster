@@ -12,6 +12,15 @@ import android.widget.FrameLayout;
 public class ScaleFrame extends FrameLayout {
 
     private float maxScale = 1f;
+    private float minScale = 0.5f;
+    private boolean scroll = false;
+
+    /** Layar pendek: kartu tidak lagi diperkecil terus, tetapi dibatasi tingginya dan isinya bisa digulir. */
+    public void setScrollMode(boolean on, float min) {
+        scroll = on;
+        minScale = min;
+        requestLayout();
+    }
 
     /** Batas skala atas (mis. pratinjau di Pengaturan dibuat lebih kecil dari panel asli). */
     public void setMaxScale(float m) {
@@ -43,7 +52,13 @@ public class ScaleFrame extends FrameLayout {
                 int ch0 = ch.getMeasuredHeight();
                 float s = maxScale;
                 if (availH != Integer.MAX_VALUE && ch0 > 0) {
-                    s = Math.max(0.5f, Math.min(maxScale, (availH - 16f * d) / ch0));
+                    s = Math.max(scroll ? minScale : 0.5f, Math.min(maxScale, (availH - 16f * d) / ch0));
+                    if (scroll && ch0 * s > availH - 16f * d) {
+                        int cap = Math.max(1, Math.round((availH - 16f * d) / s));
+                        ch.measure(getChildMeasureSpec(wSpec, 0, ch.getLayoutParams().width),
+                                MeasureSpec.makeMeasureSpec(cap, MeasureSpec.AT_MOST));
+                        ch0 = ch.getMeasuredHeight();
+                    }
                 }
                 ch.setPivotX(0f);
                 ch.setPivotY(0f);
