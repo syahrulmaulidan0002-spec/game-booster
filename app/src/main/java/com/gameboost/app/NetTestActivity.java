@@ -74,7 +74,7 @@ public class NetTestActivity extends Activity {
 
     @Override
     protected void attachBaseContext(android.content.Context base) {
-        super.attachBaseContext(Tone.wrap(base));
+        super.attachBaseContext(Tone.wrapDark(base));
     }
 
     @Override
