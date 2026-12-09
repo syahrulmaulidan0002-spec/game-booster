@@ -377,6 +377,7 @@ public class SettingsActivity extends Activity {
     @Override
     protected void onResume() {
         super.onResume();
+        Tone.sync(this);
         updatePermUi();
         GameService.syncWatch(this);
         ui.removeCallbacks(previewStep);

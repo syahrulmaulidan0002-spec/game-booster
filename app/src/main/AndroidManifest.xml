@@ -61,7 +61,7 @@
             android:name=".SplashActivity"
             android:exported="true"
             android:noHistory="true"
-            android:theme="@style/Theme.GameBoost">
+            android:theme="@style/Theme.GameBoost.Splash">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />

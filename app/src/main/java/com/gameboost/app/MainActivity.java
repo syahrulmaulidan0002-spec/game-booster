@@ -206,6 +206,7 @@ public class MainActivity extends Activity {
     @Override
     protected void onResume() {
         super.onResume();
+        Tone.sync(this);
         if (Tone.wantDark(getApplicationContext()) != createdDark) {
             recreate();   // tema diganti dari Pengaturan: bangun ulang beranda
             return;

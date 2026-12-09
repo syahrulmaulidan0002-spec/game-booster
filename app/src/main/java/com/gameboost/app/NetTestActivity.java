@@ -78,10 +78,15 @@ public class NetTestActivity extends Activity {
     }
 
     @Override
+    protected void onResume() {
+        super.onResume();
+        Tone.sync(this);
+    }
+
+    @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         FrameLayout root = new FrameLayout(this);
-        root.setBackgroundResource(R.drawable.bg_app_aurora);
         LinearLayout col = Ui.vbox(this);
         root.addView(col, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.MATCH_PARENT));

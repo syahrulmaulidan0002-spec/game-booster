@@ -32,10 +32,15 @@ public class AboutActivity extends Activity {
     }
 
     @Override
+    protected void onResume() {
+        super.onResume();
+        Tone.sync(this);
+    }
+
+    @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         FrameLayout rootFrame = new FrameLayout(this);
-        rootFrame.setBackgroundResource(R.drawable.bg_app_aurora);
         LinearLayout col = Ui.vbox(this);
         rootFrame.addView(col, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.MATCH_PARENT));

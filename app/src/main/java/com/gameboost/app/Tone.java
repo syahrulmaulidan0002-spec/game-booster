@@ -23,6 +23,18 @@ final class Tone {
         return m == 2 || (m == 0 && sysDark);
     }
 
+    /**
+     * Samakan warna teks global dengan tema halaman ini. Wajib dipanggil di onResume: halaman lain (misalnya detail sesi
+     * yang selalu gelap) mengubah nilai statis ini, dan tanpa ini Catatan kembali dengan teks putih di latar terang.
+     */
+    static void sync(Context c) {
+        boolean d = (c.getResources().getConfiguration().uiMode & Configuration.UI_MODE_NIGHT_MASK)
+                == Configuration.UI_MODE_NIGHT_YES;
+        dark = d;
+        Ui.TEXT = d ? 0xFFFFFFFF : 0xFF15181F;
+        Ui.MUTED = d ? 0x8CFFFFFF : 0xBF151821;
+    }
+
     /** Halaman biasa: mengikuti pilihan pengguna. */
     static Context wrap(Context base) {
         return apply(base, false);

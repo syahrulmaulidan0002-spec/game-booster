@@ -123,6 +123,7 @@ public class GuideActivity extends Activity {
     @Override
     protected void onResume() {
         super.onResume();
+        Tone.sync(this);
         ticks = 0;
         handler.post(poll);
     }

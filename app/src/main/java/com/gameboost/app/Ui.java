@@ -184,7 +184,7 @@ final class Ui {
     /** Bilah tab bawah. Isi dipasang di paling bawah halaman; jarak sistem diurus halamannya. */
     static View tabBar(final Activity a, final int sel) {
         LinearLayout bar = hbox(a);
-        bar.setBackgroundColor(Tone.dark ? 0xF2111114 : 0xF2FAFBFD);
+        bar.setBackgroundColor(Tone.dark ? 0xF2111114 : 0xB8FFFFFF);
         bar.setPadding(dp(a, 6), dp(a, 6), dp(a, 6), dp(a, 6));
         for (int i = 0; i < 4; i++) {
             final int idx = i;
