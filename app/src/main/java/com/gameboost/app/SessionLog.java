@@ -314,6 +314,24 @@ final class SessionLog {
         return Math.floorDiv(local, 86400000L);
     }
 
+    /**
+     * Berapa hari berturut-turut ada sesi, dihitung mundur dari hari ini (atau kemarin bila hari ini belum main,
+     * supaya rentetan tidak putus sebelum hari berakhir). 0 bila tidak ada.
+     */
+    static int streakDays(List<Entry> all) {
+        if (all == null || all.isEmpty()) return 0;
+        java.util.HashSet<Long> days = new java.util.HashSet<>();
+        for (Entry e : all) days.add(dayIndex(e.id));
+        long d = dayIndex(System.currentTimeMillis());
+        if (!days.contains(d)) d--;
+        int n = 0;
+        while (days.contains(d)) {
+            n++;
+            d--;
+        }
+        return n;
+    }
+
     /** Huruf pertama nama game untuk ikon. */
     static String initial(String label) {
         if (label == null || label.trim().isEmpty()) return "G";
@@ -346,6 +364,17 @@ final class SessionLog {
         long min = Math.max(0, Math.round(ms / 60000.0));
         String s = min < 1 ? Math.max(1, ms / 1000L) + " detik"
                 : (min < 60 ? min + " menit" : (min / 60) + " j " + (min % 60) + " mnt");
+        return unitSpans(s);
+    }
+
+    /** Seperti {@link #bigDuration} tetapi dari jumlah menit (boleh 0), dipakai saat angka menghitung naik. */
+    static CharSequence bigMinutes(long min) {
+        min = Math.max(0, min);
+        return unitSpans(min < 60 ? min + " menit" : (min / 60) + " j " + (min % 60) + " mnt");
+    }
+
+    /** Huruf satuan dikecilkan, angka tetap besar. */
+    private static CharSequence unitSpans(String s) {
         SpannableString sp = new SpannableString(s);
         int i = 0;
         while (i < s.length()) {

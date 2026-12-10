@@ -4,11 +4,14 @@ import android.content.ContentResolver;
 import android.content.ContentValues;
 import android.content.Context;
 import android.graphics.Bitmap;
+import android.graphics.BlurMaskFilter;
 import android.graphics.Canvas;
 import android.graphics.ColorFilter;
+import android.graphics.LinearGradient;
 import android.graphics.Paint;
+import android.graphics.Path;
 import android.graphics.PixelFormat;
-import android.graphics.RadialGradient;
+import android.graphics.RectF;
 import android.graphics.Shader;
 import android.graphics.drawable.Drawable;
 import android.graphics.drawable.GradientDrawable;
@@ -47,40 +50,93 @@ final class SessionPoster {
 
     static Bitmap render(Context ctx, SessionLog.Entry e) {
         final float k = WIDTH / 390f;          // px per satuan desain (lebar desain 390)
+        final Theme th = new Theme(Tone.dark);  // ikut tema aplikasi saat gambar dibuat
         FrameLayout root = new FrameLayout(ctx);
-        root.setBackground(new Aurora());
+        root.setBackground(new Backdrop(th));
 
         LinearLayout col = new LinearLayout(ctx);
         col.setOrientation(LinearLayout.VERTICAL);
-        int pad = Math.round(22 * k);
-        col.setPadding(pad, pad, pad, Math.round(18 * k));
+        col.setPadding(Math.round(28 * k), Math.round(30 * k), Math.round(28 * k), Math.round(24 * k));
         root.addView(col, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.WRAP_CONTENT));
 
-        // judul: ikon + nama game + tanggal
+        // kepala: logo + nama aplikasi, tanggal di kanan
         LinearLayout head = new LinearLayout(ctx);
         head.setOrientation(LinearLayout.HORIZONTAL);
         head.setGravity(Gravity.CENTER_VERTICAL);
-        head.addView(iconTile(ctx, e.pkg, e.label, k, 48, 12));
+        head.addView(new Logo(ctx), new LinearLayout.LayoutParams(Math.round(40 * k), Math.round(40 * k)));
+        TextView brand = text(ctx, "GameBoost", k, 18, th.t1, true);
+        LinearLayout.LayoutParams blp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+        blp.setMarginStart(Math.round(10 * k));
+        head.addView(brand, blp);
+        LinearLayout datePill = new LinearLayout(ctx);
+        datePill.setOrientation(LinearLayout.HORIZONTAL);
+        datePill.setGravity(Gravity.CENTER_VERTICAL);
+        datePill.setPadding(Math.round(12 * k), 0, Math.round(12 * k), 0);
+        datePill.setBackground(round(th.obg, 0, 100 * k, k));
+        android.widget.ImageView zap = new android.widget.ImageView(ctx);
+        zap.setImageResource(R.drawable.ic_bolt);
+        zap.setColorFilter(th.ofg);
+        datePill.addView(zap, new LinearLayout.LayoutParams(Math.round(14 * k), Math.round(14 * k)));
+        TextView dt = text(ctx, SessionLog.dateLong(e.id), k, 12.5f, th.ofg, true);
+        dt.setSingleLine(true);
+        LinearLayout.LayoutParams dtl = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT);
+        dtl.setMarginStart(Math.round(6 * k));
+        datePill.addView(dt, dtl);
+        head.addView(datePill, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, Math.round(32 * k)));
+        col.addView(head);
+
+        // lama bermain, besar
+        TextView cap = text(ctx, "AKU MAIN SELAMA", k, 12, th.t3, true);
+        cap.setLetterSpacing(0.14f);
+        col.addView(cap, lp(k, 34));
+        TextView big = text(ctx, "", k, 72, th.t1, true);
+        big.setText(SessionLog.bigDuration(e.durMs));
+        big.setLetterSpacing(-0.045f);
+        big.setSingleLine(true);
+        col.addView(big, lp(k, 10));
+
+        int ping = SessionLog.avg(e.ping);
+        if (ping >= 0) {
+            boolean good = ping <= 70, mid = !good && ping <= 130;
+            String word = good ? "bagus" : (mid ? "sedang" : "tinggi");
+            TextView chip = text(ctx, "Ping rata-rata " + ping + " ms, " + word, k, 13,
+                    good ? th.gfg : (mid ? th.ofg : th.rfg), true);
+            chip.setPadding(Math.round(12 * k), Math.round(7 * k), Math.round(12 * k), Math.round(7 * k));
+            chip.setBackground(round(good ? th.gbg : (mid ? th.obg : th.rbg), 0, 100 * k, k));
+            LinearLayout.LayoutParams chl = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT,
+                    ViewGroup.LayoutParams.WRAP_CONTENT);
+            chl.topMargin = Math.round(16 * k);
+            col.addView(chip, chl);
+        }
+
+        // game
+        LinearLayout pane = new LinearLayout(ctx);
+        pane.setOrientation(LinearLayout.HORIZONTAL);
+        pane.setGravity(Gravity.CENTER_VERTICAL);
+        pane.setPadding(Math.round(14 * k), Math.round(12 * k), Math.round(14 * k), Math.round(12 * k));
+        pane.setBackground(round(th.pane, th.paneb, 20 * k, k));
+        pane.addView(iconTile(ctx, e.pkg, e.label, k, 44, 13));
         LinearLayout names = new LinearLayout(ctx);
         names.setOrientation(LinearLayout.VERTICAL);
         LinearLayout.LayoutParams nlp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
         nlp.setMarginStart(Math.round(12 * k));
-        names.setLayoutParams(nlp);
-        TextView name = text(ctx, e.label.isEmpty() ? "Game" : e.label, k, 18, 0xFFFFFFFF, true);
+        TextView gcap = text(ctx, "GAME", k, 11, th.t3, true);
+        gcap.setLetterSpacing(0.1f);
+        names.addView(gcap);
+        TextView name = text(ctx, e.label.isEmpty() ? "Game" : e.label, k, 15, th.t1, true);
         name.setSingleLine(true);
         name.setEllipsize(android.text.TextUtils.TruncateAt.END);
-        names.addView(name);
-        names.addView(text(ctx, SessionLog.dateLong(e.id) + "  ·  " + SessionLog.clock(e.id) + " – "
-                + SessionLog.clock(e.endMs()), k, 12, 0x8CFFFFFF, false));
-        head.addView(names);
-        col.addView(head);
-
-        TextView cap = text(ctx, "LAMA BERMAIN", k, 11, 0x8CFFFFFF, false);
-        cap.setLetterSpacing(0.1f);
-        LinearLayout.LayoutParams clp = lp(k, 18);
-        col.addView(cap, clp);
-        col.addView(bigDuration(ctx, e.durMs, k));
+        LinearLayout.LayoutParams nml = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT);
+        nml.topMargin = Math.round(3 * k);
+        names.addView(name, nml);
+        pane.addView(names, nlp);
+        TextView range = text(ctx, SessionLog.clock(e.id) + " – " + SessionLog.clock(e.endMs()), k, 15, th.t1, true);
+        range.setSingleLine(true);
+        pane.addView(range);
+        col.addView(pane, lp(k, 26));
 
         // grafik
         Series s = pickSeries(e);
@@ -89,13 +145,13 @@ final class SessionPoster {
             box.setOrientation(LinearLayout.VERTICAL);
             int bp = Math.round(12 * k);
             box.setPadding(bp, bp, bp, bp);
-            box.setBackground(round(0x0FFFFFFF, 0x1FFFFFFF, 20 * k, k));
+            box.setBackground(round(th.pane, th.paneb, 20 * k, k));
             LinearLayout trow = new LinearLayout(ctx);
             trow.setOrientation(LinearLayout.HORIZONTAL);
-            TextView t1 = text(ctx, s.title, k, 12, 0xFFFFFFFF, true);
+            TextView t1 = text(ctx, s.title, k, 12, th.t1, true);
             t1.setLayoutParams(new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
             trow.addView(t1);
-            trow.addView(text(ctx, "rata-rata " + s.avgText, k, 12, 0x8CFFFFFF, false));
+            trow.addView(text(ctx, "rata-rata " + s.avgText, k, 12, th.t3, false));
             box.addView(trow);
             LineChartView lc = new LineChartView(ctx);
             lc.setUnit(k);
@@ -113,10 +169,10 @@ final class SessionPoster {
             tiles.add(new String[]{"CPU / GPU", (e.cpuAvg >= 0 ? e.cpuAvg + "%" : "—") + " / "
                     + (e.gpuAvg >= 0 ? e.gpuAvg + "%" : "—"), "w"});
         }
-        if (e.ramMb > 0) tiles.add(new String[]{"RAM DIBEBASKAN", "+" + e.ramMb + " MB", "p"});
+        if (e.ramMb > 0) tiles.add(new String[]{"RAM DILEGAKAN", "+" + e.ramMb + " MB", "p"});
         if (e.frozen > 0) tiles.add(new String[]{"DIBEKUKAN", e.frozen + " aplikasi", "c"});
         else if (e.requested > 0) tiles.add(new String[]{"DIHENTIKAN", e.requested + " aplikasi", "c"});
-        int ping = SessionLog.avg(e.ping);
+        if (e.missed > 0) tiles.add(new String[]{"NOTIF DITAHAN", String.valueOf(e.missed), "o"});
         if (ping >= 0 && s != null && !"Ping".equals(s.name)) tiles.add(new String[]{"PING RATA-RATA", ping + " ms", "g"});
         for (int i = 0; i < tiles.size(); i += 3) {
             LinearLayout r = new LinearLayout(ctx);
@@ -124,32 +180,30 @@ final class SessionPoster {
             for (int j = i; j < Math.min(tiles.size(), i + 3); j++) {
                 String[] t = tiles.get(j);
                 LinearLayout.LayoutParams tl = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
-                if (j > i) tl.setMarginStart(Math.round(8 * k));
-                r.addView(miniTile(ctx, t[0], t[1], tone(t[2]), k), tl);
+                if (j > i) tl.setMarginStart(Math.round(10 * k));
+                r.addView(miniTile(ctx, t[0], t[1], th.tone(t[2]), k, th), tl);
             }
             // sel kosong agar lebar tiap kartu tetap sama pada baris yang tidak penuh
             for (int j = Math.min(tiles.size(), i + 3); j < i + 3; j++) {
                 LinearLayout.LayoutParams tl = new LinearLayout.LayoutParams(0, 1, 1f);
-                tl.setMarginStart(Math.round(8 * k));
+                tl.setMarginStart(Math.round(10 * k));
                 r.addView(new View(ctx), tl);
             }
-            col.addView(r, lp(k, i == 0 ? 12 : 8));
+            col.addView(r, lp(k, i == 0 ? 22 : 10));
         }
 
         // kaki
         LinearLayout foot = new LinearLayout(ctx);
         foot.setOrientation(LinearLayout.HORIZONTAL);
-        foot.setGravity(Gravity.CENTER_VERTICAL);
-        View dot = new View(ctx);
-        dot.setBackground(round(0xFF0A84FF, 0, 5 * k, k));
-        LinearLayout.LayoutParams dlp = new LinearLayout.LayoutParams(Math.round(16 * k), Math.round(16 * k));
-        dlp.setMarginEnd(Math.round(7 * k));
-        foot.addView(dot, dlp);
-        TextView f1 = text(ctx, "GameBoost", k, 11, 0x8CFFFFFF, false);
-        f1.setLayoutParams(new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
-        foot.addView(f1);
-        foot.addView(text(ctx, "Tanpa data pribadi", k, 11, 0x8CFFFFFF, false));
-        col.addView(foot, lp(k, 16));
+        foot.setGravity(Gravity.CENTER);
+        android.widget.ImageView fz = new android.widget.ImageView(ctx);
+        fz.setImageResource(R.drawable.ic_bolt);
+        fz.setColorFilter(th.bolt);
+        LinearLayout.LayoutParams fzl = new LinearLayout.LayoutParams(Math.round(16 * k), Math.round(16 * k));
+        fzl.setMarginEnd(Math.round(6 * k));
+        foot.addView(fz, fzl);
+        foot.addView(text(ctx, "Main lebih lega dengan GameBoost", k, 12.5f, th.t2, true));
+        col.addView(foot, lp(k, 22));
 
         root.measure(View.MeasureSpec.makeMeasureSpec(WIDTH, View.MeasureSpec.EXACTLY),
                 View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED));
@@ -158,6 +212,172 @@ final class SessionPoster {
         Bitmap b = Bitmap.createBitmap(WIDTH, h, Bitmap.Config.ARGB_8888);
         root.draw(new Canvas(b));
         return b;
+    }
+
+    // ---------------------------------------------------------------- warna menurut tema
+
+    private static final class Theme {
+        final boolean dk;
+        final int t1, t2, t3, pane, paneb, gbg, gfg, obg, ofg, rbg, rfg, bolt, b1, b2, bigAlpha;
+
+        Theme(boolean dark) {
+            dk = dark;
+            t1 = dark ? 0xFFFFFFFF : 0xFF0E1726;
+            t2 = dark ? 0xFFC9DCFF : 0xFF3A4A62;
+            t3 = dark ? 0xFFA9BEE0 : 0xFF5B6B82;
+            pane = dark ? 0x17FFFFFF : 0xFFFFFFFF;
+            paneb = dark ? 0x24FFFFFF : 0xFFDCE6F4;
+            gbg = dark ? 0x333DD68C : 0xFFE3F5EB;
+            gfg = dark ? 0xFF7DF0B8 : 0xFF0F7B4F;
+            obg = dark ? 0x2EFFAA46 : 0xFFFBEBD7;
+            ofg = dark ? 0xFFFFC27A : 0xFF8A4506;
+            rbg = dark ? 0x33FF453A : 0xFFFBE0DE;
+            rfg = dark ? 0xFFFF8A82 : 0xFFC5302B;
+            bolt = dark ? 0xFFDDF0FF : 0xFF0A6CE0;
+            b1 = dark ? 0xFF8FD0FF : 0xFF5CB8FF;
+            b2 = dark ? 0xFF2B8CFF : 0xFF0A6CE0;
+            bigAlpha = dark ? 33 : 51;        // 0,13 dan 0,20 dari 255
+        }
+
+        int tone(String t) {
+            switch (t) {
+                case "g": return gfg;
+                case "o": return ofg;
+                case "p": return dk ? 0xFFB9B2FF : 0xFF4B49C8;
+                case "c": return dk ? 0xFF8FD0FF : 0xFF0A6CE0;
+                default: return t1;
+            }
+        }
+    }
+
+    /** Logo aplikasi: kotak biru membulat, busur putih, dan petir. Digambar dari kotak desain 200 x 200. */
+    private static final class Logo extends View {
+        private final Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final Path bolt = new Path();
+        private final RectF rr = new RectF(20, 20, 180, 180);
+        private final RectF arc = new RectF(59, 59, 141, 141);
+
+        Logo(Context c) {
+            super(c);
+            bolt.moveTo(108, 70);
+            bolt.lineTo(86, 104);
+            bolt.lineTo(99, 104);
+            bolt.lineTo(93, 132);
+            bolt.lineTo(116, 94);
+            bolt.lineTo(102, 94);
+            bolt.close();
+        }
+
+        @Override protected void onDraw(Canvas c) {
+            float s = getWidth() / 200f;
+            c.save();
+            c.scale(s, s);
+            p.setStyle(Paint.Style.FILL);
+            p.setShader(new LinearGradient(20, 20, 180, 180, new int[]{0xFF5CB8FF, 0xFF1E7CF2, 0xFF0B4FC4},
+                    new float[]{0f, 0.55f, 1f}, Shader.TileMode.CLAMP));
+            c.drawRoundRect(rr, 46, 46, p);
+            p.setShader(null);
+            p.setStyle(Paint.Style.STROKE);
+            p.setStrokeCap(Paint.Cap.ROUND);
+            p.setStrokeJoin(Paint.Join.ROUND);
+            p.setStrokeWidth(10f);
+            p.setColor(0xFFFFFFFF);
+            c.drawArc(arc, 133f, 274f, false, p);
+            p.setStyle(Paint.Style.FILL);
+            p.setColor(0xFFDDF0FF);
+            c.drawPath(bolt, p);
+            p.setStyle(Paint.Style.STROKE);
+            p.setStrokeWidth(2f);
+            p.setColor(0xFFFFFFFF);
+            c.drawPath(bolt, p);
+            c.restore();
+        }
+    }
+
+    /**
+     * Latar gambar: gradasi miring, petir besar di tengah di belakang semua isi (isi samar, tepi tipis, cahaya lembut),
+     * dan beberapa petir kecil melayang di tepi.
+     */
+    private static final class Backdrop extends Drawable {
+        private final Theme th;
+        private final Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final Path path = new Path();
+        /** kiri, atas, lebar, tinggi pada kotak desain 390 x 760. */
+        private final float[][] floaters = {
+                {28, 250, 16, 30}, {52, 520, 11, 20}, {338, 230, 20, 37}, {322, 470, 12, 22}, {345, 360, 13, 24}};
+
+        Backdrop(Theme t) {
+            th = t;
+        }
+
+        private void shape(float cx, float cy, float h) {
+            float sc = h / BoltView.BOX_H;
+            float x0 = cx - BoltView.BOX_W * sc / 2f, y0 = cy - h / 2f;
+            path.reset();
+            for (int i = 0; i < BoltView.PTS.length; i += 2) {
+                float x = x0 + BoltView.PTS[i] * sc, y = y0 + BoltView.PTS[i + 1] * sc;
+                if (i == 0) path.moveTo(x, y);
+                else path.lineTo(x, y);
+            }
+            path.close();
+        }
+
+        @Override public void draw(Canvas c) {
+            int w = getBounds().width();
+            int h = getBounds().height();
+            if (w <= 0 || h <= 0) return;
+            int[] cols = th.dk ? new int[]{0xFF0B2260, 0xFF07142E, 0xFF050B1C}
+                    : new int[]{0xFFCFE3FF, 0xFFEAF1FB, 0xFFFBEFEA};
+            p.setStyle(Paint.Style.FILL);
+            p.setShader(new LinearGradient(w * 0.25f, 0, w * 0.75f, h, cols, new float[]{0f, 0.52f, 1f},
+                    Shader.TileMode.CLAMP));
+            c.drawRect(0, 0, w, h, p);
+            p.setShader(null);
+
+            // petir besar di tengah
+            float bh = Math.min(h * 0.82f, w * 0.86f * BoltView.BOX_H / BoltView.BOX_W);
+            float cx = w / 2f, cy = h / 2f;
+            shape(cx, cy, bh);
+            // cahaya lembut di belakangnya
+            p.setStyle(Paint.Style.FILL);
+            p.setColor(th.b2);
+            p.setAlpha(Math.min(255, Math.round(th.bigAlpha * 1.6f)));
+            p.setMaskFilter(new BlurMaskFilter(w * 0.056f, BlurMaskFilter.Blur.NORMAL));
+            c.drawPath(path, p);
+            p.setMaskFilter(null);
+            // isi
+            p.setShader(new LinearGradient(0, cy - bh / 2f, 0, cy + bh / 2f, th.b1, th.b2, Shader.TileMode.CLAMP));
+            p.setAlpha(th.bigAlpha);
+            c.drawPath(path, p);
+            p.setShader(null);
+            // tepi tipis
+            p.setStyle(Paint.Style.STROKE);
+            p.setStrokeJoin(Paint.Join.ROUND);
+            p.setStrokeWidth(Math.max(2f, 0.28f * bh / BoltView.BOX_H));
+            p.setShader(new LinearGradient(0, cy - bh / 2f, 0, cy + bh / 2f, th.b1, th.b2, Shader.TileMode.CLAMP));
+            p.setAlpha(153);
+            c.drawPath(path, p);
+            p.setShader(null);
+
+            // petir kecil di tepi
+            p.setStyle(Paint.Style.FILL);
+            for (float[] f : floaters) {
+                float sx = w / 390f;
+                float fh = f[3] * sx;
+                shape(f[0] * sx + f[2] * sx / 2f, f[1] / 760f * h + fh / 2f, fh);
+                p.setColor(th.bolt);
+                p.setAlpha(170);
+                c.drawPath(path, p);
+            }
+        }
+
+        @Override public void setAlpha(int a) {}
+
+        @Override public void setColorFilter(ColorFilter cf) {}
+
+        @Override public int getOpacity() {
+            return PixelFormat.OPAQUE;
+        }
     }
 
     // ---------------------------------------------------------------- bagian gambar
@@ -205,16 +425,6 @@ final class SessionPoster {
             return null;
         }
         return s;
-    }
-
-    private static int tone(String t) {
-        switch (t) {
-            case "g": return 0xFF30D158;
-            case "o": return 0xFFFF9F0A;
-            case "p": return 0xFF5E5CE6;
-            case "c": return 0xFF64D2FF;
-            default: return 0xFFFFFFFF;
-        }
     }
 
     private static LinearLayout.LayoutParams lp(float k, int topMargin) {
@@ -281,56 +491,23 @@ final class SessionPoster {
         return v;
     }
 
-    private static View miniTile(Context c, String label, String value, int color, float k) {
+    private static View miniTile(Context c, String label, String value, int color, float k, Theme th) {
         LinearLayout l = new LinearLayout(c);
         l.setOrientation(LinearLayout.VERTICAL);
-        int px = Math.round(12 * k), py = Math.round(11 * k);
+        int px = Math.round(12 * k), py = Math.round(12 * k);
         l.setPadding(px, py, px, py);
-        l.setBackground(round(0x12FFFFFF, 0x1FFFFFFF, 16 * k, k));
-        TextView a = text(c, label, k, 9.5f, 0x8CFFFFFF, false);
-        a.setLetterSpacing(0.06f);
-        a.setSingleLine(true);
-        l.addView(a);
-        TextView b = text(c, value, k, 17, color, true);
+        l.setBackground(round(th.pane, th.paneb, 20 * k, k));
+        TextView b = text(c, value, k, 19, color, true);
         b.setSingleLine(true);
-        LinearLayout.LayoutParams bl = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT,
+        b.setLetterSpacing(-0.02f);
+        l.addView(b);
+        TextView a = text(c, label, k, 10, th.t2, false);
+        a.setSingleLine(true);
+        LinearLayout.LayoutParams al = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT,
                 ViewGroup.LayoutParams.WRAP_CONTENT);
-        bl.topMargin = Math.round(4 * k);
-        l.addView(b, bl);
+        al.topMargin = Math.round(3 * k);
+        l.addView(a, al);
         return l;
-    }
-
-    /** "51 menit" atau "1 j 16 mnt": angka besar, satuan kecil. */
-    private static TextView bigDuration(Context c, long ms, float k) {
-        TextView t = text(c, "", k, 56, 0xFFFFFFFF, true);
-        t.setText(SessionLog.bigDuration(ms));
-        t.setLetterSpacing(-0.03f);
-        return t;
-    }
-
-    /** Latar hitam dengan cahaya biru dan ungu di atas, seperti Beranda. */
-    private static final class Aurora extends Drawable {
-        private final Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
-
-        @Override public void draw(Canvas c) {
-            int w = getBounds().width();
-            int h = getBounds().height();
-            c.drawColor(0xFF000000);
-            float glow = Math.min(h, w * 0.9f);
-            p.setShader(new RadialGradient(w * 0.1f, 0, glow, 0x6B0A84FF, 0x000A84FF, Shader.TileMode.CLAMP));
-            c.drawRect(0, 0, w, glow, p);
-            p.setShader(new RadialGradient(w, h * 0.02f, glow * 0.9f, 0x5C5E5CE6, 0x005E5CE6, Shader.TileMode.CLAMP));
-            c.drawRect(0, 0, w, glow, p);
-            p.setShader(null);
-        }
-
-        @Override public void setAlpha(int a) {}
-
-        @Override public void setColorFilter(ColorFilter cf) {}
-
-        @Override public int getOpacity() {
-            return PixelFormat.OPAQUE;
-        }
     }
 
     // ---------------------------------------------------------------- simpan ke Galeri

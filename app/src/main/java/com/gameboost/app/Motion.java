@@ -1,5 +1,6 @@
 package com.gameboost.app;
 
+import android.animation.ValueAnimator;
 import android.content.Context;
 import android.provider.Settings;
 import android.view.MotionEvent;
@@ -10,6 +11,7 @@ import android.view.animation.OvershootInterpolator;
 import android.view.animation.PathInterpolator;
 import android.widget.AbsSeekBar;
 import android.widget.CompoundButton;
+import android.widget.TextView;
 
 /** Gerak bergaya iOS yang dipakai di seluruh aplikasi: satu kurva, durasi pendek, ringan untuk HP. */
 final class Motion {
@@ -49,6 +51,41 @@ final class Motion {
             rise(c, baseDelay + n * 40L);
             n++;
         }
+    }
+
+    /** Cara menulis angka saat menghitung naik. */
+    interface Fmt {
+        CharSequence format(int value);
+    }
+
+    /**
+     * Angka di TextView naik dari 0 ke {@code to}. Bila animasi dimatikan, langsung ditulis hasil akhirnya.
+     * Dibatalkan sendiri saat view lepas dari layar, supaya tidak menulis ke view yang sudah mati.
+     */
+    static void countUp(final TextView tv, final int to, long delayMs, final Fmt fmt) {
+        if (!enabled(tv.getContext()) || to <= 0) {
+            tv.setText(fmt.format(to));
+            return;
+        }
+        tv.setText(fmt.format(0));
+        final ValueAnimator a = ValueAnimator.ofInt(0, to);
+        a.setStartDelay(delayMs);
+        a.setDuration(900);
+        a.setInterpolator(IOS);
+        a.addUpdateListener(new ValueAnimator.AnimatorUpdateListener() {
+            @Override public void onAnimationUpdate(ValueAnimator va) {
+                tv.setText(fmt.format((Integer) va.getAnimatedValue()));
+            }
+        });
+        tv.addOnAttachStateChangeListener(new View.OnAttachStateChangeListener() {
+            @Override public void onViewAttachedToWindow(View v) {}
+            @Override public void onViewDetachedFromWindow(View v) {
+                a.cancel();
+                tv.setText(fmt.format(to));
+                tv.removeOnAttachStateChangeListener(this);
+            }
+        });
+        a.start();
     }
 
     /** Menyusut saat ditekan, memantul kembali saat dilepas. Tidak mengganggu klik. */

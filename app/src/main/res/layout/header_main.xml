@@ -76,76 +76,92 @@
     </LinearLayout>
 
     <!-- Kartu utama: skor kesiapan + game terpilih -->
-    <LinearLayout
-        style="@style/Card"
+    <FrameLayout
+        android:id="@+id/heroWrap"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:layout_marginTop="20dp"
-        android:gravity="center_vertical"
-        android:orientation="horizontal"
-        android:padding="20dp">
-
-        <com.gameboost.app.ScoreRingView
-            android:id="@+id/heroRing"
-            android:layout_width="108dp"
-            android:layout_height="108dp" />
+        android:layout_marginTop="20dp">
 
         <LinearLayout
-            android:layout_width="0dp"
+            style="@style/Card"
+            android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginStart="18dp"
-            android:layout_weight="1"
-            android:orientation="vertical">
+            android:gravity="center_vertical"
+            android:orientation="horizontal"
+            android:padding="20dp">
+
+            <com.gameboost.app.ScoreRingView
+                android:id="@+id/heroRing"
+                android:layout_width="108dp"
+                android:layout_height="108dp" />
+
+            <LinearLayout
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="18dp"
+                android:layout_weight="1"
+                android:orientation="vertical">
+
+                <TextView
+                    android:id="@+id/heroName"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:ellipsize="end"
+                    android:fontFamily="sans-serif-medium"
+                    android:singleLine="true"
+                    android:text="Pilih game"
+                    android:textColor="@color/text"
+                    android:textSize="18sp"
+                    android:textStyle="bold" />
+
+                <TextView
+                    android:id="@+id/heroSub"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="3dp"
+                    android:text="Pilih game di bawah"
+                    android:textColor="@color/muted"
+                    android:textSize="13sp" />
+
+                <TextView
+                    android:id="@+id/heroStatus"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="8dp"
+                    android:background="?android:attr/selectableItemBackground"
+                    android:clickable="true"
+                    android:text=""
+                    android:textColor="@color/ok"
+                    android:textSize="12.5sp" />
+            </LinearLayout>
+
+            <ImageView
+                android:id="@+id/heroIcon"
+                android:layout_width="0dp"
+                android:layout_height="0dp"
+                android:contentDescription="@null"
+                android:visibility="gone" />
 
             <TextView
-                android:id="@+id/heroName"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:ellipsize="end"
-                android:fontFamily="sans-serif-medium"
-                android:singleLine="true"
-                android:text="Pilih game"
-                android:textColor="@color/text"
-                android:textSize="18sp"
-                android:textStyle="bold" />
-
-            <TextView
-                android:id="@+id/heroSub"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="3dp"
-                android:text="Pilih game di bawah"
-                android:textColor="@color/muted"
-                android:textSize="13sp" />
-
-            <TextView
-                android:id="@+id/heroStatus"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="8dp"
-                android:background="?android:attr/selectableItemBackground"
-                android:clickable="true"
-                android:text=""
-                android:textColor="@color/ok"
-                android:textSize="12.5sp" />
+                android:id="@+id/heroScore"
+                android:layout_width="0dp"
+                android:layout_height="0dp"
+                android:visibility="gone" />
         </LinearLayout>
 
-        <ImageView
-            android:id="@+id/heroIcon"
-            android:layout_width="0dp"
-            android:layout_height="0dp"
-            android:contentDescription="@null"
-            android:visibility="gone" />
-
-        <TextView
-            android:id="@+id/heroScore"
-            android:layout_width="0dp"
-            android:layout_height="0dp"
-            android:visibility="gone" />
-    </LinearLayout>
+        <!-- Petir besar samar yang bernapas di pojok kanan atas kartu -->
+        <com.gameboost.app.BoltView
+            android:id="@+id/heroBolt"
+            android:layout_width="130dp"
+            android:layout_height="239dp"
+            android:layout_gravity="top|end"
+            android:layout_marginTop="-44dp"
+            android:layout_marginEnd="-18dp"
+            android:importantForAccessibility="no" />
+    </FrameLayout>
 
     <!-- Tombol mulai -->
-    <Button
+    <com.gameboost.app.BoltButton
         android:id="@+id/btnMain"
         android:layout_width="match_parent"
         android:layout_height="56dp"
