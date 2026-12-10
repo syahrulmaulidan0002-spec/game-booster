@@ -124,7 +124,9 @@ public class MainActivity extends Activity {
         View heroWrap = header.findViewById(R.id.heroWrap);
         heroWrap.setOutlineProvider(new android.view.ViewOutlineProvider() {
             @Override public void getOutline(View view, android.graphics.Outline o) {
-                o.setRoundRect(0, 0, view.getWidth(), view.getHeight(), heroRadius);
+                // masuk 1 dp dari tepi supaya petir tidak menimpa garis tepi kartu
+                int in = Ui.dp(MainActivity.this, 1);
+                o.setRoundRect(in, in, view.getWidth() - in, view.getHeight() - in, heroRadius - in);
             }
         });
         heroWrap.setClipToOutline(true);

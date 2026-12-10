@@ -72,6 +72,12 @@ public class LaunchActivity extends Activity {
         TextView label, detail;
     }
 
+    /** Layar persiapan game desainnya hitam: selalu tema gelap, apa pun tema aplikasi (kalau tidak, kartu jadi putih dan teks tak terbaca). */
+    @Override
+    protected void attachBaseContext(android.content.Context base) {
+        super.attachBaseContext(Tone.wrapDark(base));
+    }
+
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);

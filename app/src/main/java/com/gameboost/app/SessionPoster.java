@@ -101,7 +101,7 @@ final class SessionPoster {
         if (ping >= 0) {
             boolean good = ping <= 70, mid = !good && ping <= 130;
             String word = good ? "bagus" : (mid ? "sedang" : "tinggi");
-            TextView chip = text(ctx, "Ping rata-rata " + ping + " ms, " + word, k, 13,
+            TextView chip = text(ctx, "Ping " + ping + " ms, " + word, k, 13,
                     good ? th.gfg : (mid ? th.ofg : th.rfg), true);
             chip.setPadding(Math.round(12 * k), Math.round(7 * k), Math.round(12 * k), Math.round(7 * k));
             chip.setBackground(round(good ? th.gbg : (mid ? th.obg : th.rbg), 0, 100 * k, k));
@@ -164,14 +164,14 @@ final class SessionPoster {
         List<String[]> tiles = new ArrayList<>();
         int drop = e.battStart - e.battEnd;
         if (e.battStart > 0 || e.battEnd > 0) tiles.add(new String[]{"BATERAI", drop > 0 ? "−" + drop + "%" : "0%", "g"});
-        if (e.peakTemp > 0f) tiles.add(new String[]{"SUHU TERTINGGI", SessionLog.dec1(e.peakTemp) + "°C", "o"});
+        if (e.peakTemp > 0f) tiles.add(new String[]{"SUHU PUNCAK", SessionLog.dec1(e.peakTemp) + "°C", "o"});
         if (e.cpuAvg >= 0 || e.gpuAvg >= 0) {
-            tiles.add(new String[]{"CPU / GPU", (e.cpuAvg >= 0 ? e.cpuAvg + "%" : "—") + " / "
-                    + (e.gpuAvg >= 0 ? e.gpuAvg + "%" : "—"), "w"});
+            tiles.add(new String[]{"CPU / GPU", (e.cpuAvg >= 0 ? String.valueOf(e.cpuAvg) : "—") + "/"
+                    + (e.gpuAvg >= 0 ? String.valueOf(e.gpuAvg) : "—") + "%", "w"});
         }
-        if (e.ramMb > 0) tiles.add(new String[]{"RAM DILEGAKAN", "+" + e.ramMb + " MB", "p"});
-        if (e.frozen > 0) tiles.add(new String[]{"DIBEKUKAN", e.frozen + " aplikasi", "c"});
-        else if (e.requested > 0) tiles.add(new String[]{"DIHENTIKAN", e.requested + " aplikasi", "c"});
+        if (e.ramMb > 0) tiles.add(new String[]{"RAM LEGA", "+" + e.ramMb + " MB", "p"});
+        if (e.frozen > 0) tiles.add(new String[]{"DIBEKUKAN", e.frozen + " app", "c"});
+        else if (e.requested > 0) tiles.add(new String[]{"DIHENTIKAN", e.requested + " app", "c"});
         if (e.missed > 0) tiles.add(new String[]{"NOTIF DITAHAN", String.valueOf(e.missed), "o"});
         if (ping >= 0 && s != null && !"Ping".equals(s.name)) tiles.add(new String[]{"PING RATA-RATA", ping + " ms", "g"});
         for (int i = 0; i < tiles.size(); i += 3) {
@@ -236,7 +236,7 @@ final class SessionPoster {
             bolt = dark ? 0xFFDDF0FF : 0xFF0A6CE0;
             b1 = dark ? 0xFF8FD0FF : 0xFF5CB8FF;
             b2 = dark ? 0xFF2B8CFF : 0xFF0A6CE0;
-            bigAlpha = dark ? 33 : 51;        // 0,13 dan 0,20 dari 255
+            bigAlpha = dark ? 26 : 40;        // sangat samar supaya tetap jadi latar
         }
 
         int tone(String t) {
@@ -304,7 +304,7 @@ final class SessionPoster {
         private final Path path = new Path();
         /** kiri, atas, lebar, tinggi pada kotak desain 390 x 760. */
         private final float[][] floaters = {
-                {28, 250, 16, 30}, {52, 520, 11, 20}, {338, 230, 20, 37}, {322, 470, 12, 22}, {345, 360, 13, 24}};
+                {9, 250, 11, 20}, {11, 520, 8, 15}, {370, 230, 12, 22}, {371, 470, 9, 17}, {369, 360, 10, 19}};   // hanya di lajur tepi, tidak menimpa isi
 
         Backdrop(Theme t) {
             th = t;
@@ -341,7 +341,7 @@ final class SessionPoster {
             // cahaya lembut di belakangnya
             p.setStyle(Paint.Style.FILL);
             p.setColor(th.b2);
-            p.setAlpha(Math.min(255, Math.round(th.bigAlpha * 1.6f)));
+            p.setAlpha(Math.min(255, Math.round(th.bigAlpha * 1.2f)));
             p.setMaskFilter(new BlurMaskFilter(w * 0.056f, BlurMaskFilter.Blur.NORMAL));
             c.drawPath(path, p);
             p.setMaskFilter(null);
@@ -353,9 +353,9 @@ final class SessionPoster {
             // tepi tipis
             p.setStyle(Paint.Style.STROKE);
             p.setStrokeJoin(Paint.Join.ROUND);
-            p.setStrokeWidth(Math.max(2f, 0.28f * bh / BoltView.BOX_H));
+            p.setStrokeWidth(Math.max(2f, 1.0f * w / 390f));
             p.setShader(new LinearGradient(0, cy - bh / 2f, 0, cy + bh / 2f, th.b1, th.b2, Shader.TileMode.CLAMP));
-            p.setAlpha(153);
+            p.setAlpha(th.dk ? 60 : 80);
             c.drawPath(path, p);
             p.setShader(null);
 
@@ -366,7 +366,7 @@ final class SessionPoster {
                 float fh = f[3] * sx;
                 shape(f[0] * sx + f[2] * sx / 2f, f[1] / 760f * h + fh / 2f, fh);
                 p.setColor(th.bolt);
-                p.setAlpha(170);
+                p.setAlpha(120);
                 c.drawPath(path, p);
             }
         }
@@ -497,11 +497,11 @@ final class SessionPoster {
         int px = Math.round(12 * k), py = Math.round(12 * k);
         l.setPadding(px, py, px, py);
         l.setBackground(round(th.pane, th.paneb, 20 * k, k));
-        TextView b = text(c, value, k, 19, color, true);
+        TextView b = text(c, value, k, 18, color, true);
         b.setSingleLine(true);
         b.setLetterSpacing(-0.02f);
         l.addView(b);
-        TextView a = text(c, label, k, 10, th.t2, false);
+        TextView a = text(c, label, k, 9.5f, th.t2, false);
         a.setSingleLine(true);
         LinearLayout.LayoutParams al = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT,
                 ViewGroup.LayoutParams.WRAP_CONTENT);
