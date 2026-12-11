@@ -54,6 +54,8 @@ public class LaunchActivity extends Activity {
     private volatile boolean fast = false;
     private boolean launched = false;
     private boolean freezeShown = false;
+    private int fg;          // warna teks utama sesuai tema (diambil sekali saat layar dibangun)
+    private int hintColor;
     private int planned = 0;
     private int doneCount = 0;
     private long ramBefore = 0;
@@ -72,10 +74,10 @@ public class LaunchActivity extends Activity {
         TextView label, detail;
     }
 
-    /** Layar persiapan game desainnya hitam: selalu tema gelap, apa pun tema aplikasi (kalau tidak, kartu jadi putih dan teks tak terbaca). */
+    /** Layar ini mengikuti tema aplikasi: hitam di mode gelap, langit biru lembut di mode terang. */
     @Override
     protected void attachBaseContext(android.content.Context base) {
-        super.attachBaseContext(Tone.wrapDark(base));
+        super.attachBaseContext(Tone.wrap(base));
     }
 
     @Override
@@ -134,7 +136,16 @@ public class LaunchActivity extends Activity {
 
     private void buildUi() {
         root = new FrameLayout(this);
-        root.setBackgroundColor(0xFF000000);
+        final boolean dark = Tone.dark;
+        fg = Ui.TEXT;
+        hintColor = dark ? 0xFF48484A : 0xFF7C8699;
+        if (dark) {
+            root.setBackgroundColor(0xFF000000);
+        } else {
+            // Terang: langit biru lembut memudar ke putih kebiruan, sama dengan latar halaman lain
+            root.setBackground(new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
+                    new int[]{0xFFD3E6FF, 0xFFEAF1FB, 0xFFF6F4FB}));
+        }
         root.setOnClickListener(new View.OnClickListener() {
             @Override public void onClick(View v) { fast = true; }
         });
@@ -149,7 +160,7 @@ public class LaunchActivity extends Activity {
         g.setGradientType(GradientDrawable.RADIAL_GRADIENT);
         g.setGradientRadius(dp(255));
         g.setGradientCenter(0.5f, 0.5f);
-        g.setColors(new int[]{(tint & 0x00FFFFFF) | 0x4D000000, (tint & 0x00FFFFFF)});
+        g.setColors(new int[]{(tint & 0x00FFFFFF) | (dark ? 0x4D000000 : 0x55000000), (tint & 0x00FFFFFF)});
         glow.setBackground(g);
         FrameLayout.LayoutParams gl = new FrameLayout.LayoutParams(dp(510), dp(510));
         gl.leftMargin = dp(-60);
@@ -173,7 +184,7 @@ public class LaunchActivity extends Activity {
         } catch (Exception e) {
             name = pkg;
         }
-        title = Ui.tv(this, name, 25, 0xFFFFFFFF, true);
+        title = Ui.tv(this, name, 25, fg, true);
         title.setSingleLine(true);
         title.setEllipsize(android.text.TextUtils.TruncateAt.END);
         title.setGravity(Gravity.CENTER);
@@ -208,7 +219,7 @@ public class LaunchActivity extends Activity {
         content.addView(card, cl);
         buildRows();
 
-        hint = Ui.tv(this, "Ketuk untuk lewati", 12, 0xFF48484A, false);
+        hint = Ui.tv(this, "Ketuk untuk lewati", 12, hintColor, false);
         FrameLayout.LayoutParams hl = new FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT,
                 ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL);
         hl.bottomMargin = dp(46);
@@ -234,7 +245,7 @@ public class LaunchActivity extends Activity {
             String key = keys.get(i);
             if (i > 0) {
                 View line = new View(this);
-                line.setBackgroundColor(0x14FFFFFF);
+                line.setBackgroundColor(Ui.ov(0x14));
                 card.addView(line, Ui.lp(ViewGroup.LayoutParams.MATCH_PARENT, Math.max(1, dp(0.5f))));
             }
             LinearLayout r = Ui.hbox(this);
@@ -246,12 +257,12 @@ public class LaunchActivity extends Activity {
             GradientDrawable rg = new GradientDrawable();
             rg.setShape(GradientDrawable.OVAL);
             rg.setColor(0x00000000);
-            rg.setStroke(Math.max(1, dp(1.5f)), 0x38FFFFFF);
+            rg.setStroke(Math.max(1, dp(1.5f)), Ui.ov(0x38));
             ring.setBackground(rg);
             slot.addView(ring, new FrameLayout.LayoutParams(dp(24), dp(24), Gravity.CENTER));
             ProgressBar pb = new ProgressBar(this, null, android.R.attr.progressBarStyleSmall);
             pb.setIndeterminate(true);
-            pb.setIndeterminateTintList(ColorStateList.valueOf(0xFFFFFFFF));
+            pb.setIndeterminateTintList(ColorStateList.valueOf(Tone.dark ? 0xFFFFFFFF : Ui.BLUE));
             pb.setVisibility(View.INVISIBLE);
             slot.addView(pb, new FrameLayout.LayoutParams(dp(20), dp(20), Gravity.CENTER));
             ImageView ck = new ImageView(this);
@@ -268,7 +279,7 @@ public class LaunchActivity extends Activity {
             r.addView(label, Ui.lpMargin(this, 0, ViewGroup.LayoutParams.WRAP_CONTENT, 0, 12));
             ((LinearLayout.LayoutParams) label.getLayoutParams()).weight = 1f;
 
-            TextView detail = Ui.tv(this, "", 14, 0xFFFFFFFF, true);
+            TextView detail = Ui.tv(this, "", 14, fg, true);
             detail.setSingleLine(true);
             detail.setAlpha(0f);
             r.addView(detail);
@@ -417,14 +428,14 @@ public class LaunchActivity extends Activity {
         Row r = rows.get(key);
         if (r == null) return;
         r.spin.setVisibility(View.VISIBLE);
-        r.label.setTextColor(0xFFFFFFFF);
+        r.label.setTextColor(fg);
     }
 
     private void finishRow(String key, String detail) {
         Row r = rows.get(key);
         if (r == null) return;
         r.spin.setVisibility(View.INVISIBLE);
-        r.label.setTextColor(0xFFFFFFFF);
+        r.label.setTextColor(fg);
         r.check.setVisibility(View.VISIBLE);
         r.check.setScaleX(0.3f);
         r.check.setScaleY(0.3f);
@@ -460,14 +471,14 @@ public class LaunchActivity extends Activity {
         if (gained > 0) {
             sub.setText("RAM bebas +" + (gained >= 1000
                     ? String.format(java.util.Locale.US, "%.1f GB", gained / 1024f) : gained + " MB"));
-            sub.setTextColor(0xFFFFFFFF);
+            sub.setTextColor(fg);
         }
     }
 
     private void finishUp() {
         if (launched) return;
         sub.setText("Siap main");
-        sub.setTextColor(0xFFFFFFFF);
+        sub.setTextColor(fg);
         sub.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
         Icons.start(sub, R.drawable.ic_check, 15, 0xFF30D158);
         sub.setCompoundDrawablePadding(dp(6));

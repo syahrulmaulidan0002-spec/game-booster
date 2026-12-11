@@ -8,9 +8,11 @@ import android.graphics.BlurMaskFilter;
 import android.graphics.Canvas;
 import android.graphics.ColorFilter;
 import android.graphics.LinearGradient;
+import android.graphics.Matrix;
 import android.graphics.Paint;
 import android.graphics.Path;
 import android.graphics.PixelFormat;
+import android.graphics.RadialGradient;
 import android.graphics.RectF;
 import android.graphics.Shader;
 import android.graphics.drawable.Drawable;
@@ -33,8 +35,10 @@ import java.io.FileOutputStream;
 import java.io.OutputStream;
 import java.util.ArrayList;
 import java.util.Calendar;
+import java.util.Collections;
 import java.util.List;
 import java.util.Locale;
+import java.util.Random;
 
 /**
  * Gambar riwayat satu sesi untuk disimpan ke Galeri. Dirakit dari View biasa (tanpa jendela),
@@ -52,7 +56,10 @@ final class SessionPoster {
         final float k = WIDTH / 390f;          // px per satuan desain (lebar desain 390)
         final Theme th = new Theme(Tone.dark);  // ikut tema aplikasi saat gambar dibuat
         FrameLayout root = new FrameLayout(ctx);
-        root.setBackground(new Backdrop(th));
+        // Susunan ikon latar diacak tiap gambar dibuat (tiap unduhan berbeda)
+        final Backdrop backdrop = new Backdrop(th, System.nanoTime());
+        root.setBackground(backdrop);
+        final List<View> keep = new ArrayList<>();   // isi yang tidak boleh tertimpa ikon latar
 
         LinearLayout col = new LinearLayout(ctx);
         col.setOrientation(LinearLayout.VERTICAL);
@@ -64,8 +71,11 @@ final class SessionPoster {
         LinearLayout head = new LinearLayout(ctx);
         head.setOrientation(LinearLayout.HORIZONTAL);
         head.setGravity(Gravity.CENTER_VERTICAL);
-        head.addView(new Logo(ctx), new LinearLayout.LayoutParams(Math.round(40 * k), Math.round(40 * k)));
+        Logo logo = new Logo(ctx);
+        head.addView(logo, new LinearLayout.LayoutParams(Math.round(40 * k), Math.round(40 * k)));
+        keep.add(logo);
         TextView brand = text(ctx, "GameBoost", k, 18, th.t1, true);
+        keep.add(brand);
         LinearLayout.LayoutParams blp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
         blp.setMarginStart(Math.round(10 * k));
         head.addView(brand, blp);
@@ -85,17 +95,20 @@ final class SessionPoster {
         dtl.setMarginStart(Math.round(6 * k));
         datePill.addView(dt, dtl);
         head.addView(datePill, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, Math.round(32 * k)));
+        keep.add(datePill);
         col.addView(head);
 
         // lama bermain, besar
         TextView cap = text(ctx, "AKU MAIN SELAMA", k, 12, th.t3, true);
         cap.setLetterSpacing(0.14f);
         col.addView(cap, lp(k, 34));
+        keep.add(cap);
         TextView big = text(ctx, "", k, 72, th.t1, true);
         big.setText(SessionLog.bigDuration(e.durMs));
         big.setLetterSpacing(-0.045f);
         big.setSingleLine(true);
         col.addView(big, lp(k, 10));
+        keep.add(big);
 
         int ping = SessionLog.avg(e.ping);
         if (ping >= 0) {
@@ -109,6 +122,7 @@ final class SessionPoster {
                     ViewGroup.LayoutParams.WRAP_CONTENT);
             chl.topMargin = Math.round(16 * k);
             col.addView(chip, chl);
+            keep.add(chip);
         }
 
         // game
@@ -137,6 +151,7 @@ final class SessionPoster {
         range.setSingleLine(true);
         pane.addView(range);
         col.addView(pane, lp(k, 26));
+        keep.add(pane);
 
         // grafik
         Series s = pickSeries(e);
@@ -158,6 +173,7 @@ final class SessionPoster {
             lc.setSeries(s.data, SessionLog.STEP_S, s.unit, s.divisor, s.color);
             box.addView(lc, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, Math.round(150 * k)));
             col.addView(box, lp(k, 14));
+            keep.add(box);
         }
 
         // angka ringkas
@@ -181,7 +197,9 @@ final class SessionPoster {
                 String[] t = tiles.get(j);
                 LinearLayout.LayoutParams tl = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
                 if (j > i) tl.setMarginStart(Math.round(10 * k));
-                r.addView(miniTile(ctx, t[0], t[1], th.tone(t[2]), k, th), tl);
+                View mt = miniTile(ctx, t[0], t[1], th.tone(t[2]), k, th);
+                r.addView(mt, tl);
+                keep.add(mt);
             }
             // sel kosong agar lebar tiap kartu tetap sama pada baris yang tidak penuh
             for (int j = Math.min(tiles.size(), i + 3); j < i + 3; j++) {
@@ -202,13 +220,22 @@ final class SessionPoster {
         LinearLayout.LayoutParams fzl = new LinearLayout.LayoutParams(Math.round(16 * k), Math.round(16 * k));
         fzl.setMarginEnd(Math.round(6 * k));
         foot.addView(fz, fzl);
-        foot.addView(text(ctx, "Main lebih lega dengan GameBoost", k, 12.5f, th.t2, true));
+        TextView footText = text(ctx, "Main lebih lega dengan GameBoost", k, 12.5f, th.t2, true);
+        foot.addView(footText);
+        keep.add(fz);
+        keep.add(footText);
         col.addView(foot, lp(k, 22));
 
         root.measure(View.MeasureSpec.makeMeasureSpec(WIDTH, View.MeasureSpec.EXACTLY),
                 View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED));
         int h = root.getMeasuredHeight();
         root.layout(0, 0, WIDTH, h);
+        List<RectF> boxes = new ArrayList<>();
+        for (View v : keep) {
+            RectF r = boundsIn(v, root);
+            if (r != null) boxes.add(r);
+        }
+        backdrop.setKeeps(boxes);
         Bitmap b = Bitmap.createBitmap(WIDTH, h, Bitmap.Config.ARGB_8888);
         root.draw(new Canvas(b));
         return b;
@@ -218,25 +245,36 @@ final class SessionPoster {
 
     private static final class Theme {
         final boolean dk;
-        final int t1, t2, t3, pane, paneb, gbg, gfg, obg, ofg, rbg, rfg, bolt, b1, b2, bigAlpha;
+        final int t1, t2, t3, pane, paneb, gbg, gfg, obg, ofg, rbg, rfg, bolt, b1, b2;
+        final int ico, glow;
+        final float icoA, bigA, bigS, dotA;
+        final int[] bg;
 
         Theme(boolean dark) {
             dk = dark;
             t1 = dark ? 0xFFFFFFFF : 0xFF0E1726;
-            t2 = dark ? 0xFFC9DCFF : 0xFF3A4A62;
-            t3 = dark ? 0xFFA9BEE0 : 0xFF5B6B82;
-            pane = dark ? 0x17FFFFFF : 0xFFFFFFFF;
-            paneb = dark ? 0x24FFFFFF : 0xFFDCE6F4;
-            gbg = dark ? 0x333DD68C : 0xFFE3F5EB;
+            t2 = dark ? 0xFFC9DCFF : 0xFF35445C;
+            t3 = dark ? 0xFFA9BEE0 : 0xFF52627C;
+            pane = dark ? 0xA80A183A : 0xDBFFFFFF;       // kotak hampir buram: ikon latar tidak tembus ke teks
+            paneb = dark ? 0x29FFFFFF : 0xFFB9CFEE;
+            gbg = dark ? 0x333DD68C : 0xFFDDF3E8;
             gfg = dark ? 0xFF7DF0B8 : 0xFF0F7B4F;
-            obg = dark ? 0x2EFFAA46 : 0xFFFBEBD7;
+            obg = dark ? 0x2EFFAA46 : 0xFFFBE6CC;
             ofg = dark ? 0xFFFFC27A : 0xFF8A4506;
             rbg = dark ? 0x33FF453A : 0xFFFBE0DE;
             rfg = dark ? 0xFFFF8A82 : 0xFFC5302B;
             bolt = dark ? 0xFFDDF0FF : 0xFF0A6CE0;
-            b1 = dark ? 0xFF8FD0FF : 0xFF5CB8FF;
+            b1 = dark ? 0xFF8FD0FF : 0xFF4FB0FF;
             b2 = dark ? 0xFF2B8CFF : 0xFF0A6CE0;
-            bigAlpha = dark ? 26 : 40;        // sangat samar supaya tetap jadi latar
+            // latar: terang dibuat meniru gelap (petir berisi gradasi + tepi jelas, ikon biru tua)
+            ico = dark ? 0xFFBFDFFF : 0xFF0F5FD0;
+            glow = dark ? 0x592B8CFF : 0x571E7CF2;
+            icoA = dark ? 0.30f : 0.34f;
+            bigA = dark ? 0.12f : 0.13f;
+            bigS = dark ? 0.34f : 0.50f;
+            dotA = dark ? 0.10f : 0.16f;
+            bg = dark ? new int[]{0xFF0B2260, 0xFF07142E, 0xFF050B1C}
+                    : new int[]{0xFFA9CCFA, 0xFFCFE0F8, 0xFFEEE6F3};
         }
 
         int tone(String t) {
@@ -295,19 +333,47 @@ final class SessionPoster {
     }
 
     /**
-     * Latar gambar: gradasi miring, petir besar di tengah di belakang semua isi (isi samar, tepi tipis, cahaya lembut),
-     * dan beberapa petir kecil melayang di tepi.
+     * Latar gambar (desain: latar_kartu_bagikan.html): gradasi miring, titik halus, cahaya dan cincin di tengah, garis kecepatan,
+     * petir besar di belakang semua isi, lalu ikon game (HP, stick, headset, dll.) yang disusun ACAK tiap gambar dibuat.
+     * Ikon hanya ditaruh di ruang kosong: kotak isi (dari posisi View asli) dihindari dengan jarak aman.
      */
     private static final class Backdrop extends Drawable {
+        private static final float M = 7f;   // jarak aman dari isi, satuan desain
+        private static final String[] BIG = {"phone", "pad", "arcade", "headset", "rocket", "trophy"};
+        private static final String[] MED = {"cpu", "batt", "gauge", "target", "mouse", "ram", "wifi"};
+        private static final String[] SMALL = {"spark", "bolt", "spark", "plus", "bolt", "spark", "plus", "spark", "bolt"};
+
         private final Theme th;
+        private final long seed;
         private final Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
         private final Path path = new Path();
-        /** kiri, atas, lebar, tinggi pada kotak desain 390 x 760. */
-        private final float[][] floaters = {
-                {9, 250, 11, 20}, {11, 520, 8, 15}, {370, 230, 12, 22}, {371, 470, 9, 17}, {369, 360, 10, 19}};   // hanya di lajur tepi, tidak menimpa isi
+        private final Path tmp = new Path();
+        private final Matrix mx = new Matrix();
+        private List<RectF> keeps = new ArrayList<>();
+        private Plan plan;
+        private int planW, planH;
 
-        Backdrop(Theme t) {
+        /** Satu ikon terpasang; semua ukuran dalam satuan desain (lebar 390). */
+        private static final class Item {
+            String name;
+            int group;           // 0 besar, 1 sedang, 2 kecil
+            float s, r, cx, cy, rot;
+        }
+
+        private static final class Plan {
+            float jx, jy, tilt;
+            final List<Item> items = new ArrayList<>();
+        }
+
+        Backdrop(Theme t, long seed) {
             th = t;
+            this.seed = seed;
+        }
+
+        /** Kotak isi dalam piksel gambar. */
+        void setKeeps(List<RectF> boxes) {
+            keeps = boxes;
+            plan = null;
         }
 
         private void shape(float cx, float cy, float h) {
@@ -322,53 +388,222 @@ final class SessionPoster {
             path.close();
         }
 
+        private static float distRect(float cx, float cy, RectF q) {
+            float dx = Math.max(Math.max(q.left - cx, 0f), cx - q.right);
+            float dy = Math.max(Math.max(q.top - cy, 0f), cy - q.bottom);
+            return (float) Math.hypot(dx, dy);
+        }
+
+        private static float radiusFactor(String n) {
+            switch (n) {
+                case "phone": case "rocket": case "mouse": return 0.44f;
+                case "wifi": case "gauge": return 0.46f;
+                case "plus": case "bolt": return 0.40f;
+                default: return 0.5f;
+            }
+        }
+
+        /** Susunan acak: besar dulu, lalu sedang, lalu kecil; tiap ikon memilih titik terjauh dari ikon lain di ruang kosong. */
+        private Plan layout(int w, int h) {
+            final float kk = w / 390f;
+            final float W = 390f, H = h / kk;
+            List<RectF> block = new ArrayList<>();
+            for (RectF r : keeps) {
+                block.add(new RectF(r.left / kk - M, r.top / kk - M, r.right / kk + M, r.bottom / kk + M));
+            }
+            Random R = new Random(seed);
+            Plan pl = new Plan();
+            pl.jx = (R.nextFloat() * 2f - 1f) * 14f;
+            pl.jy = (R.nextFloat() * 2f - 1f) * 10f;
+            pl.tilt = (R.nextFloat() * 2f - 1f) * 5f;
+
+            List<String> big = new ArrayList<>(java.util.Arrays.asList(BIG));
+            List<String> med = new ArrayList<>(java.util.Arrays.asList(MED));
+            List<String> small = new ArrayList<>(java.util.Arrays.asList(SMALL));
+            Collections.shuffle(big, R);
+            Collections.shuffle(med, R);
+            Collections.shuffle(small, R);
+            List<Item> jobs = new ArrayList<>();
+            for (int i = 0; i < 3; i++) jobs.add(job(big.get(i), 0, 84f + R.nextFloat() * 28f));
+            for (int i = 0; i < 5; i++) jobs.add(job(med.get(i), 1, 46f + R.nextFloat() * 22f));
+            for (int i = 0; i < small.size(); i++) jobs.add(job(small.get(i), 2, 16f + R.nextFloat() * 10f));
+
+            for (Item j : jobs) {
+                float s = j.s;
+                boolean ok = false;
+                for (int n = 0; n < 5 && !ok; n++) {
+                    float rr = s * radiusFactor(j.name);
+                    float f = j.group == 0 ? 0.12f : (j.group == 1 ? 0.25f : 0.30f);
+                    float lo = (0.5f - f) * s;                 // sebagian ikon boleh terpotong tepi gambar
+                    float bestScore = -1f, bx = 0f, by = 0f;
+                    boolean found = false;
+                    for (int t = 0; t < 400; t++) {
+                        float cx = lo + R.nextFloat() * (W - 2f * lo);
+                        float cy = lo + R.nextFloat() * (H - 2f * lo);
+                        boolean good = true;
+                        for (RectF q : block) {
+                            if (distRect(cx, cy, q) < rr * 0.9f) {
+                                good = false;
+                                break;
+                            }
+                        }
+                        if (!good) continue;
+                        float m = 1e9f;
+                        for (Item o : pl.items) {
+                            m = Math.min(m, (float) Math.hypot(cx - o.cx, cy - o.cy) - (rr + o.r));
+                        }
+                        if (m < 8f) continue;
+                        float sc = Math.min(m, 150f) + R.nextFloat() * 18f;
+                        if (sc > bestScore) {
+                            bestScore = sc;
+                            bx = cx;
+                            by = cy;
+                            found = true;
+                        }
+                    }
+                    if (found) {
+                        Item it = new Item();
+                        it.name = j.name;
+                        it.group = j.group;
+                        it.s = s;
+                        it.r = rr;
+                        it.cx = bx;
+                        it.cy = by;
+                        it.rot = (R.nextFloat() * 2f - 1f) * (j.group == 2 ? 25f : 18f);
+                        pl.items.add(it);
+                        ok = true;
+                    } else {
+                        s *= 0.86f;      // tidak muat: kecilkan lalu coba lagi
+                    }
+                }
+            }
+            return pl;
+        }
+
+        private static Item job(String name, int group, float s) {
+            Item it = new Item();
+            it.name = name;
+            it.group = group;
+            it.s = s;
+            return it;
+        }
+
         @Override public void draw(Canvas c) {
             int w = getBounds().width();
             int h = getBounds().height();
             if (w <= 0 || h <= 0) return;
-            int[] cols = th.dk ? new int[]{0xFF0B2260, 0xFF07142E, 0xFF050B1C}
-                    : new int[]{0xFFCFE3FF, 0xFFEAF1FB, 0xFFFBEFEA};
+            final float kk = w / 390f;
+            if (plan == null || planW != w || planH != h) {
+                plan = layout(w, h);
+                planW = w;
+                planH = h;
+            }
+
+            // gradasi dasar
             p.setStyle(Paint.Style.FILL);
-            p.setShader(new LinearGradient(w * 0.25f, 0, w * 0.75f, h, cols, new float[]{0f, 0.52f, 1f},
+            p.setShader(new LinearGradient(w * 0.25f, 0, w * 0.75f, h, th.bg, new float[]{0f, 0.52f, 1f},
                     Shader.TileMode.CLAMP));
+            p.setAlpha(255);
             c.drawRect(0, 0, w, h, p);
             p.setShader(null);
 
-            // petir besar di tengah
-            float bh = Math.min(h * 0.82f, w * 0.86f * BoltView.BOX_H / BoltView.BOX_W);
-            float cx = w / 2f, cy = h / 2f;
-            shape(cx, cy, bh);
-            // cahaya lembut di belakangnya
-            p.setStyle(Paint.Style.FILL);
-            p.setColor(th.b2);
-            p.setAlpha(Math.min(255, Math.round(th.bigAlpha * 1.2f)));
-            p.setMaskFilter(new BlurMaskFilter(w * 0.056f, BlurMaskFilter.Blur.NORMAL));
-            c.drawPath(path, p);
-            p.setMaskFilter(null);
-            // isi
-            p.setShader(new LinearGradient(0, cy - bh / 2f, 0, cy + bh / 2f, th.b1, th.b2, Shader.TileMode.CLAMP));
-            p.setAlpha(th.bigAlpha);
-            c.drawPath(path, p);
+            // titik halus (jarak 22)
+            p.setColor(th.ico);
+            p.setAlpha(Math.round(th.dotA * 255f));
+            for (float y = 2f * kk; y < h; y += 22f * kk) {
+                for (float x = 2f * kk; x < w; x += 22f * kk) c.drawCircle(x, y, kk, p);
+            }
+
+            // cahaya lembut dan tiga cincin di tengah
+            float mx0 = w / 2f, my0 = h / 2f;
+            p.setShader(new RadialGradient(mx0, my0, 300f * kk, th.glow, th.glow & 0x00FFFFFF, Shader.TileMode.CLAMP));
+            p.setAlpha(255);
+            c.drawCircle(mx0, my0, 300f * kk, p);
             p.setShader(null);
-            // tepi tipis
+            p.setStyle(Paint.Style.STROKE);
+            p.setStrokeWidth(Math.max(1.5f, 0.8f * kk));
+            float[] rings = {150f, 215f, 280f};
+            for (int i = 0; i < rings.length; i++) {
+                p.setColor(th.ico);
+                p.setAlpha(Math.round((0.10f - i * 0.025f) * 255f));
+                c.drawCircle(mx0, my0, rings[i] * kk, p);
+            }
+
+            // garis kecepatan di pojok
+            p.setStrokeCap(Paint.Cap.ROUND);
+            p.setStrokeWidth(2f * kk);
+            p.setColor(th.ico);
+            p.setAlpha(Math.round(0.12f * 255f));
+            float dh = h / kk - 772f;                  // geser garis bawah mengikuti tinggi gambar
+            float[][] lines = {{-20, 60, 120, -30}, {-20, 86, 150, -12}, {300, 742 + dh, 420, 640 + dh}, {330, 760 + dh, 430, 690 + dh}};
+            for (float[] l : lines) c.drawLine(l[0] * kk, l[1] * kk, l[2] * kk, l[3] * kk, p);
+            p.setStrokeCap(Paint.Cap.BUTT);
+
+            // petir besar di belakang semua isi: isi gradasi samar + tepi tipis
+            float bh = Math.min(h * 0.82f, w * 0.86f * BoltView.BOX_H / BoltView.BOX_W);
+            float bcx = mx0 + plan.jx * kk, bcy = my0 + plan.jy * kk;
+            shape(bcx, bcy, bh);
+            c.save();
+            c.rotate(plan.tilt, bcx, bcy);
+            Shader grad = new LinearGradient(0, bcy - bh / 2f, 0, bcy + bh / 2f, th.b1, th.b2, Shader.TileMode.CLAMP);
+            p.setStyle(Paint.Style.FILL);
+            p.setShader(grad);
+            p.setAlpha(Math.round(th.bigA * 255f));
+            c.drawPath(path, p);
             p.setStyle(Paint.Style.STROKE);
             p.setStrokeJoin(Paint.Join.ROUND);
-            p.setStrokeWidth(Math.max(2f, 1.0f * w / 390f));
-            p.setShader(new LinearGradient(0, cy - bh / 2f, 0, cy + bh / 2f, th.b1, th.b2, Shader.TileMode.CLAMP));
-            p.setAlpha(th.dk ? 60 : 80);
+            p.setStrokeWidth(Math.max(2f, 1.4f * kk));
+            p.setAlpha(Math.round(th.bigS * 255f));
             c.drawPath(path, p);
             p.setShader(null);
+            c.restore();
 
-            // petir kecil di tepi
-            p.setStyle(Paint.Style.FILL);
-            for (float[] f : floaters) {
-                float sx = w / 390f;
-                float fh = f[3] * sx;
-                shape(f[0] * sx + f[2] * sx / 2f, f[1] / 760f * h + fh / 2f, fh);
-                p.setColor(th.bolt);
-                p.setAlpha(120);
+            // ikon acak
+            for (Item it : plan.items) drawItem(c, it, kk);
+        }
+
+        private void drawItem(Canvas c, Item it, float kk) {
+            float cx = it.cx * kk, cy = it.cy * kk, sz = it.s * kk;
+            boolean isBolt = "bolt".equals(it.name);
+            float a = isBolt ? th.icoA * 2.4f : th.icoA * (it.group == 0 ? 1f : (it.group == 1 ? 1.1f : 1.35f));
+            RectF lb = new RectF(cx - sz, cy - sz, cx + sz, cy + sz);
+            int sv = c.saveLayerAlpha(lb, Math.min(255, Math.round(a * 255f)));   // satu lapisan: tumpang tindih garis tidak menebal
+            if (isBolt) {
+                shape(cx, cy, 70f * it.s / 36f * kk);
+                c.save();
+                c.rotate(it.rot, cx, cy);
+                p.setStyle(Paint.Style.FILL);
+                p.setColor(th.ico);
+                p.setAlpha(255);
                 c.drawPath(path, p);
+                c.restore();
+            } else {
+                PosterIcons.Shape sh = PosterIcons.get(it.name);
+                if (sh != null) {
+                    mx.reset();
+                    mx.postTranslate(-12f, -12f);
+                    mx.postScale(sz / 24f, sz / 24f);
+                    mx.postRotate(it.rot);
+                    mx.postTranslate(cx, cy);
+                    p.setStyle(Paint.Style.STROKE);
+                    p.setStrokeCap(Paint.Cap.ROUND);
+                    p.setStrokeJoin(Paint.Join.ROUND);
+                    p.setStrokeWidth((it.s >= 80f ? 1.5f : (it.s >= 45f ? 1.3f : 1.1f)) * kk);   // tebal tetap, tidak ikut membesar
+                    p.setColor(th.ico);
+                    for (Path q : sh.strong) {
+                        q.transform(mx, tmp);
+                        p.setAlpha(255);
+                        c.drawPath(tmp, p);
+                    }
+                    for (Path q : sh.fine) {
+                        q.transform(mx, tmp);
+                        p.setAlpha(140);
+                        c.drawPath(tmp, p);
+                    }
+                    p.setStrokeCap(Paint.Cap.BUTT);
+                }
             }
+            c.restoreToCount(sv);
         }
 
         @Override public void setAlpha(int a) {}
@@ -378,6 +613,26 @@ final class SessionPoster {
         @Override public int getOpacity() {
             return PixelFormat.OPAQUE;
         }
+    }
+
+    /** Kotak sebuah View dalam koordinat root. Teks diperketat selebar tulisannya (bukan selebar kolom). */
+    private static RectF boundsIn(View v, View root) {
+        float x = 0f, y = 0f;
+        View cur = v;
+        while (cur != root) {
+            x += cur.getLeft();
+            y += cur.getTop();
+            if (!(cur.getParent() instanceof View)) return null;
+            cur = (View) cur.getParent();
+        }
+        float w = v.getWidth();
+        if (v instanceof TextView) {
+            android.text.Layout l = ((TextView) v).getLayout();
+            if (l != null && l.getLineCount() > 0) {
+                w = Math.min(w, l.getLineWidth(0) + v.getPaddingLeft() + v.getPaddingRight());
+            }
+        }
+        return new RectF(x, y, x + w, y + v.getHeight());
     }
 
     // ---------------------------------------------------------------- bagian gambar
