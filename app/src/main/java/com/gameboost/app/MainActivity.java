@@ -119,7 +119,7 @@ public class MainActivity extends Activity {
 
         btnMain = header.findViewById(R.id.btnMain);
 
-        // Kartu utama: petir besar samar yang bernapas di pojoknya, dipotong mengikuti sudut kartu (22 dp).
+        // Kartu utama: petir utuh di dalam kartu (muncul naik dari bawah, lalu bernapas dan berkilau); kartu tetap dipotong membulat 22 dp.
         final int heroRadius = Ui.dp(this, 22);
         View heroWrap = header.findViewById(R.id.heroWrap);
         heroWrap.setOutlineProvider(new android.view.ViewOutlineProvider() {
@@ -131,7 +131,7 @@ public class MainActivity extends Activity {
         });
         heroWrap.setClipToOutline(true);
         int boltCol = Tone.dark ? 0xFF5AB0FF : 0xFF0A6CE0;
-        ((BoltView) header.findViewById(R.id.heroBolt)).decoration(boltCol, boltCol, 41, true).animateIn(150);
+        ((BoltView) header.findViewById(R.id.heroBolt)).decoration(boltCol, boltCol, 48, true).animateIn(150);
         tvSelected = header.findViewById(R.id.tvSelected);
         heroRing = header.findViewById(R.id.heroRing);
         tvRamPct = header.findViewById(R.id.tvRamPct);

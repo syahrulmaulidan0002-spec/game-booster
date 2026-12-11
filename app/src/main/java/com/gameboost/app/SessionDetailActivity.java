@@ -179,12 +179,13 @@ public class SessionDetailActivity extends Activity {
         });
         card.setClipToOutline(true);
 
-        // Petir besar samar yang bernapas di pojok kanan atas (sama dengan kartu bukti manfaat di Catatan).
-        BoltView deco = new BoltView(this).decoration(0xFFFFFFFF, 0xFFFFFFFF, 51, true);
-        FrameLayout.LayoutParams dl = new FrameLayout.LayoutParams(Ui.dp(this, 104), Ui.dp(this, 192),
+        // Petir utuh di dalam kartu (sama dengan kartu bukti manfaat di Catatan), di belakang isi.
+        BoltView deco = new BoltView(this).decoration(0xFFFFFFFF, 0xFFFFFFFF, 46, true);
+        FrameLayout.LayoutParams dl = new FrameLayout.LayoutParams(Ui.dp(this, 78), ViewGroup.LayoutParams.MATCH_PARENT,
                 Gravity.TOP | Gravity.END);
-        dl.topMargin = -Ui.dp(this, 18);
-        dl.setMarginEnd(-Ui.dp(this, 6));
+        dl.topMargin = Ui.dp(this, 14);
+        dl.bottomMargin = Ui.dp(this, 14);
+        dl.setMarginEnd(Ui.dp(this, 16));
         card.addView(deco, dl);
         deco.animateIn(200);
 

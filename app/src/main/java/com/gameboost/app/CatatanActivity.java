@@ -513,12 +513,13 @@ public class CatatanActivity extends Activity {
         });
         f.setClipToOutline(true);
 
-        // Petir besar samar yang bernapas di pojok kanan atas.
-        BoltView deco = new BoltView(this).decoration(0xFFFFFFFF, 0xFFFFFFFF, 51, true);
-        FrameLayout.LayoutParams dl = new FrameLayout.LayoutParams(Ui.dp(this, 103), Ui.dp(this, 190),
+        // Petir utuh di dalam kartu (tinggi mengikuti kartu, jarak 12 dp atas dan bawah, 14 dp dari kanan), di belakang isi.
+        BoltView deco = new BoltView(this).decoration(0xFFFFFFFF, 0xFFFFFFFF, 46, true);
+        FrameLayout.LayoutParams dl = new FrameLayout.LayoutParams(Ui.dp(this, 76), ViewGroup.LayoutParams.MATCH_PARENT,
                 Gravity.TOP | Gravity.END);
-        dl.topMargin = -Ui.dp(this, 30);
-        dl.setMarginEnd(-Ui.dp(this, 8));
+        dl.topMargin = Ui.dp(this, 12);
+        dl.bottomMargin = Ui.dp(this, 12);
+        dl.setMarginEnd(Ui.dp(this, 14));
         f.addView(deco, dl);
 
         LinearLayout in = Ui.vbox(this);

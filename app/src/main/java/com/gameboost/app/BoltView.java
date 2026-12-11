@@ -13,7 +13,8 @@ import android.view.View;
 
 /**
  * Petir logo GameBoost sebagai gambar sendiri. Dua cara pakai:
- * 1) hiasan: petir besar berwarna samar (boleh berdenyut pelan) di belakang kartu;
+ * 1) hiasan: petir utuh berwarna samar di dalam kartu. Saat muncul, isinya naik dari bawah seperti mengisi daya;
+ *    lalu bernapas pelan (membesar sedikit, naik turun tipis) dan tiap beberapa detik ada kilau energi yang menyapu ke atas;
  * 2) alat ukur: petir yang terisi dari bawah sesuai persen, dengan angka tepat di tengahnya.
  * Bentuknya sama dengan logo: titik-titik di kotak desain 38 x 70.
  */
@@ -45,7 +46,9 @@ public final class BoltView extends View {
     // gerak
     private float t = 1f;                  // 0..1: masuk
     private float bt = 0f;                 // 0..1: napas
-    private ValueAnimator intro, pulse;
+    private float sweep = -1f;             // 0..1: kilau energi naik; < 0 = tidak aktif
+    private ValueAnimator intro, pulse, sweepAnim;
+    private final Path clip = new Path();
 
     BoltView(Context c) {
         this(c, null);
@@ -122,6 +125,19 @@ public final class BoltView extends View {
     @Override
     protected void onAttachedToWindow() {
         super.onAttachedToWindow();
+        if (breathe && progress < 0f && Motion.enabled(getContext())) {
+            // satu putaran 5,6 detik: kilau menyapu bawah ke atas di 1,5 detik pertama, sisanya jeda
+            sweepAnim = ValueAnimator.ofFloat(0f, 1f);
+            sweepAnim.setDuration(5600);
+            sweepAnim.setRepeatCount(ValueAnimator.INFINITE);
+            sweepAnim.setInterpolator(new android.view.animation.LinearInterpolator());
+            sweepAnim.addUpdateListener(a -> {
+                float f = (float) a.getAnimatedValue() / 0.27f;       // 0.27 x 5600 ms = 1,5 detik
+                sweep = f <= 1f ? f * f * (3f - 2f * f) : -1f;       // halus di awal dan akhir
+                invalidate();
+            });
+            sweepAnim.start();
+        }
         if ((breathe || glow) && Motion.enabled(getContext())) {
             pulse = ValueAnimator.ofFloat(0f, 1f);
             pulse.setDuration(2600);
@@ -139,6 +155,8 @@ public final class BoltView extends View {
     protected void onDetachedFromWindow() {
         if (intro != null) intro.cancel();
         if (pulse != null) pulse.cancel();
+        if (sweepAnim != null) sweepAnim.cancel();
+        sweep = -1f;
         super.onDetachedFromWindow();
     }
 
@@ -162,6 +180,24 @@ public final class BoltView extends View {
         box.set(x0, y0, x0 + BOX_W * s, y0 + h);
     }
 
+    /** Pita cahaya putih lembut setinggi {@code halfFrac} x tinggi petir di sekitar garis {@code y}, hanya di dalam petir. */
+    private void glint(Canvas c, float y, float halfFrac, int a255) {
+        float half = box.height() * halfFrac;
+        a255 = Math.max(0, Math.min(255, a255));
+        if (a255 == 0) return;
+        c.save();
+        clip.set(shape);
+        c.clipPath(clip);
+        fill.setStyle(Paint.Style.FILL);
+        fill.setShader(new LinearGradient(0, y - half, 0, y + half,
+                new int[]{0x00FFFFFF, (a255 << 24) | 0xFFFFFF, 0x00FFFFFF}, new float[]{0f, 0.5f, 1f},
+                Shader.TileMode.CLAMP));
+        fill.setAlpha(255);
+        c.drawRect(box.left - 4f, y - half, box.right + 4f, y + half, fill);
+        fill.setShader(null);
+        c.restore();
+    }
+
     @Override
     protected void onDraw(Canvas c) {
         float W = getWidth(), H = getHeight();
@@ -171,18 +207,32 @@ public final class BoltView extends View {
         buildShape(cx, cy, h);
 
         float scale = 1f + (breathe ? 0.04f * bt : 0f);
+        if (progress < 0f) scale *= 0.9f + 0.1f * t;                 // muncul: dari sedikit lebih kecil
         c.save();
+        c.translate(0f, progress < 0f && breathe ? -2f * d * bt : 0f);   // naik turun tipis, tetap di dalam kartu
         c.scale(scale, scale, cx, cy);
 
         if (progress < 0f) {
-            // hiasan polos
-            int a = Math.round(alpha * (breathe ? (0.8f + 0.4f * bt) : 1f));
+            // hiasan: isi naik dari bawah saat muncul, lalu bernapas
+            int a = Math.round(alpha * (breathe ? (0.8f + 0.4f * bt) : 1f) * Math.min(1f, t * 3f));
             a = Math.max(0, Math.min(255, a));
+            float revealTop = box.bottom + 2f - (box.height() + 4f) * t;
+            c.save();
+            c.clipRect(box.left - 4f, revealTop, box.right + 4f, box.bottom + 4f);
             fill.setStyle(Paint.Style.FILL);
             fill.setShader(new LinearGradient(0, box.top, 0, box.bottom, colTop, colBottom, Shader.TileMode.CLAMP));
             fill.setAlpha(a);
             c.drawPath(shape, fill);
             fill.setShader(null);
+            c.restore();
+
+            // pita cahaya: di tepi isi yang naik saat muncul, dan kilau energi yang menyapu tiap beberapa detik
+            if (t < 0.999f) {
+                glint(c, revealTop, 0.16f, Math.round(150 * Math.min(1f, a / 60f)));
+            } else if (sweep >= 0f) {
+                float y = box.bottom - (box.height() + box.height() * 0.3f) * sweep + box.height() * 0.05f;
+                glint(c, y, 0.16f, Math.round(130 * Math.min(1f, a / 60f)));
+            }
         } else {
             // alat ukur: bayangan lembut, jalur kosong, lalu isi dari bawah
             if (glow) {

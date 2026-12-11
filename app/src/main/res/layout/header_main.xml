@@ -149,14 +149,15 @@
                 android:visibility="gone" />
         </LinearLayout>
 
-        <!-- Petir besar samar yang bernapas di pojok kanan atas kartu -->
+        <!-- Petir utuh di dalam kartu: tingginya mengikuti kartu (jarak 12 dp dari atas dan bawah), 14 dp dari tepi kanan -->
         <com.gameboost.app.BoltView
             android:id="@+id/heroBolt"
-            android:layout_width="103dp"
-            android:layout_height="190dp"
+            android:layout_width="72dp"
+            android:layout_height="match_parent"
             android:layout_gravity="top|end"
-            android:layout_marginTop="-44dp"
-            android:layout_marginEnd="-18dp"
+            android:layout_marginTop="12dp"
+            android:layout_marginEnd="14dp"
+            android:layout_marginBottom="12dp"
             android:importantForAccessibility="no" />
     </FrameLayout>
 
