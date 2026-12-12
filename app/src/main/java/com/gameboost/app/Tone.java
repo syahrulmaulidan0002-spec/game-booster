@@ -31,8 +31,8 @@ final class Tone {
         boolean d = (c.getResources().getConfiguration().uiMode & Configuration.UI_MODE_NIGHT_MASK)
                 == Configuration.UI_MODE_NIGHT_YES;
         dark = d;
-        Ui.TEXT = d ? 0xFFFFFFFF : 0xFF15181F;
-        Ui.MUTED = d ? 0x8CFFFFFF : 0xBF151821;
+        Ui.TEXT = d ? 0xFFF2F6FF : 0xFF0E1B33;
+        Ui.MUTED = d ? 0xFF9DB0D3 : 0xFF5B6B86;
     }
 
     /** Halaman biasa: mengikuti pilihan pengguna. */
@@ -51,8 +51,8 @@ final class Tone {
         int m = mode(base);
         boolean d = forceDark || m == 2 || (m == 0 && sysDark);
         dark = d;
-        Ui.TEXT = d ? 0xFFFFFFFF : 0xFF15181F;
-        Ui.MUTED = d ? 0x8CFFFFFF : 0xBF151821;
+        Ui.TEXT = d ? 0xFFF2F6FF : 0xFF0E1B33;
+        Ui.MUTED = d ? 0xFF9DB0D3 : 0xFF5B6B86;
         Configuration cfg = new Configuration(cur);
         cfg.uiMode = (cfg.uiMode & ~Configuration.UI_MODE_NIGHT_MASK)
                 | (d ? Configuration.UI_MODE_NIGHT_YES : Configuration.UI_MODE_NIGHT_NO);

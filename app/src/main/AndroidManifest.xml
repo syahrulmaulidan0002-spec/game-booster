@@ -78,6 +78,18 @@
             android:exported="false" />
 
         <activity
+            android:name=".FiturActivity"
+            android:exported="false" />
+
+        <activity
+            android:name=".WaktuActivity"
+            android:exported="false" />
+
+        <activity
+            android:name=".OnboardActivity"
+            android:exported="false" />
+
+        <activity
             android:name=".NetTestActivity"
             android:exported="false" />
 

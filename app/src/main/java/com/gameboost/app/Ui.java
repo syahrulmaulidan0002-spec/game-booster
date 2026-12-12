@@ -23,11 +23,11 @@ import java.util.HashMap;
 /** Pembantu kecil untuk menyusun tampilan lewat kode (halaman Catatan dan Tes Jaringan). */
 final class Ui {
 
-    static final int BLUE = 0xFF0A84FF;
+    static final int BLUE = 0xFF1E7CF2;
     static final int PURPLE = 0xFF5E5CE6;
-    static final int GREEN = 0xFF30D158;
-    static final int ORANGE = 0xFFFF9F0A;
-    static final int RED = 0xFFFF453A;
+    static final int GREEN = 0xFF12A15F;
+    static final int ORANGE = 0xFFE58A00;
+    static final int RED = 0xFFE5484D;
     static final int CYAN = 0xFF64D2FF;
     static final int WHITE = 0xFFFFFFFF;
     static int MUTED = ov(0x8C);   // berubah mengikuti tema (lihat Tone)
@@ -74,14 +74,8 @@ final class Ui {
         return g;
     }
 
-    /** Teks berwarna aksen (hijau, oranye, merah, cyan, biru) dibuat lebih gelap di tema terang supaya terbaca. */
+    /** Warna aksen sudah cukup gelap untuk dibaca di latar terang maupun gelap. */
     static int ink(int color) {
-        if (Tone.dark) return color;
-        if (color == GREEN) return 0xFF1B8A3A;
-        if (color == ORANGE) return 0xFFB36200;
-        if (color == RED) return 0xFFD1271C;
-        if (color == CYAN) return 0xFF0A7EA4;
-        if (color == BLUE) return 0xFF0A6BE0;
         return color;
     }
 
@@ -173,46 +167,14 @@ final class Ui {
         }
     }
 
-    static final int TAB_HOME = 0, TAB_LOG = 1, TAB_NET = 2, TAB_SET = 3;
+    static final int TAB_HOME = 0, TAB_LOG = 1, TAB_NET = 2, TAB_FIT = 3, TAB_SET = 4;
 
-    private static final int[] TAB_ICON = {R.drawable.ic_tab_home, R.drawable.ic_tab_chart,
-            R.drawable.ic_tab_wifi, R.drawable.ic_tab_gear};
-    private static final String[] TAB_NAME = {"Beranda", "Catatan", "Jaringan", "Pengaturan"};
     private static final Class<?>[] TAB_CLS = {MainActivity.class, CatatanActivity.class,
-            NetTestActivity.class, SettingsActivity.class};
+            NetTestActivity.class, FiturActivity.class, SettingsActivity.class};
 
-    /** Bilah tab bawah. Isi dipasang di paling bawah halaman; jarak sistem diurus halamannya. */
+    /** Bilah tab bawah (lima menu, desain baru). */
     static View tabBar(final Activity a, final int sel) {
-        LinearLayout bar = hbox(a);
-        bar.setBackgroundColor(Tone.dark ? 0xF2111114 : 0xB8FFFFFF);
-        bar.setPadding(dp(a, 6), dp(a, 6), dp(a, 6), dp(a, 6));
-        for (int i = 0; i < 4; i++) {
-            final int idx = i;
-            boolean on = i == sel;
-            int col = on ? BLUE : ov(0xB3);
-            LinearLayout item = vbox(a);
-            item.setGravity(Gravity.CENTER_HORIZONTAL);
-            item.setPadding(0, dp(a, 4), 0, dp(a, 2));
-            ImageView ic = new ImageView(a);
-            ic.setImageResource(TAB_ICON[i]);
-            ic.setColorFilter(col);
-            FrameLayout pill = new FrameLayout(a);
-            if (on) pill.setBackground(fill(a, 0x330A84FF, 16));
-            pill.addView(ic, new FrameLayout.LayoutParams(dp(a, 26), dp(a, 26), Gravity.CENTER));
-            item.addView(pill, lp(dp(a, 56), dp(a, 32)));
-            TextView t = tv(a, TAB_NAME[i], 10.5f, col, on);
-            t.setSingleLine(true);
-            item.addView(t, lpMargin(a, LinearLayout.LayoutParams.WRAP_CONTENT,
-                    LinearLayout.LayoutParams.WRAP_CONTENT, 2, 0));
-            item.setOnClickListener(v -> goTab(a, idx));
-            bar.addView(item, lp(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
-        }
-        LinearLayout wrap = vbox(a);
-        View line = new View(a);
-        line.setBackgroundColor(ov(0x24));
-        wrap.addView(line, lp(ViewGroup.LayoutParams.MATCH_PARENT, Math.max(1, dp(a, 0.5f))));
-        wrap.addView(bar);
-        return wrap;
+        return Dz.tabBar(a, sel);
     }
 
     /** Pindah tab: Beranda ada di dasar tumpukan, tab lain menggantikan halaman yang sedang tampil. */
@@ -223,7 +185,7 @@ final class Ui {
         if (tab == TAB_HOME) in.addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_SINGLE_TOP);
         a.startActivity(in);
         if (cur != MainActivity.class) a.finish();
-        a.overridePendingTransition(0, 0);
+        a.overridePendingTransition(R.anim.tab_in, R.anim.tab_out);
     }
 
     /** Halaman tab tidak butuh tombol kembali. */
