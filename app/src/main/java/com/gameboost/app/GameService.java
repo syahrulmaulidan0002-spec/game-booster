@@ -122,6 +122,11 @@ public class GameService extends Service {
     private int sheetKey = -1;
     private boolean sheetOpen = false, playOpen = false, remindOn = false;
     private long breakAt = 0;
+    // Peringatan waktu: lama main nyata (tanpa waktu di luar game, layar mati, atau saat istirahat).
+    private static final long BREAK_TICK_MS = 5000;
+    private long playedMs = 0, playTickAt = 0, alertBase = 0;
+    private int alertLevel = 1;
+    private boolean alertShowing = false, waktuWasOff = false;
 
     private boolean expanded = false;
     private boolean onRight = true;
@@ -216,21 +221,34 @@ public class GameService extends Service {
             if (sampling && h != null) h.postDelayed(this, SAMPLE_MS);
         }
     };
+    /** Detak tiap 5 detik: menambah lama main nyata, lalu memunculkan peringatan bila batas terlewati. */
     private final Runnable breakTask = new Runnable() {
         @Override public void run() {
             if (!running) return;
-            int min = Prefs.get(GameService.this).getInt("break_min", 60);
-            String msg = "Kamu sudah bermain " + min + " menit. Minum air putih dan rehatkan mata biar tetap sehat.";
-            vibrate(250);
-            if (root != null) {
-                openPanel(10000);
-                showRemind(msg);
-            } else {
-                postSimpleNotification(NOTIF_BREAK_ID, "Waktunya istirahat", msg);
+            long now = SystemClock.elapsedRealtime();
+            boolean count = playTickAt > 0 && !alertShowing && !awayFromGame();
+            if (count) playedMs += now - playTickAt;
+            playTickAt = now;
+            if (!WaktuPrefs.on(GameService.this)) {
+                waktuWasOff = true;
+                breakAt = 0;
+                handler.postDelayed(this, BREAK_TICK_MS);
+                return;
             }
-            scheduleBreak();
+            if (waktuWasOff) {   // dinyalakan lagi di tengah sesi: hitung dari sekarang
+                waktuWasOff = false;
+                alertBase = playedMs;
+                alertLevel = 1;
+            }
+            long interval = (alertLevel == 1 ? WaktuPrefs.lim(GameService.this) : WaktuPrefs.repeat(GameService.this))
+                    * 60000L;
+            long left = alertBase + interval - playedMs;
+            breakAt = now + Math.max(0, left);
+            if (left <= 0 && !alertShowing) fireAlert();
+            handler.postDelayed(this, BREAK_TICK_MS);
         }
     };
+
     private final Runnable watchTask = new Runnable() {
         @Override public void run() {
             try {
@@ -376,6 +394,10 @@ public class GameService extends Service {
         if (blockNotifs) GameNotifService.clearAll();
         handler.removeCallbacks(watchdog);
         handler.postDelayed(watchdog, KILL_INTERVAL_MS);
+        playedMs = 0;
+        playTickAt = 0;
+        waktuWasOff = false;
+        alertShowing = false;
         scheduleBreak();
 
         if (p.overlay && canDraw() && root == null) {
@@ -417,6 +439,8 @@ public class GameService extends Service {
         handler.removeCallbacks(watchdog);
         handler.removeCallbacks(breakTask);
         handler.removeCallbacks(clockTask);
+        AlertOverlay.dismiss();
+        alertShowing = false;
         stopSampling();
         stopNetMon();
         RecordService.disarm(this);
@@ -718,12 +742,78 @@ public class GameService extends Service {
 
     // ---------------------------------------------------------------- pengingat istirahat
 
+    /** Mulai hitungan baru dari sekarang: peringatan ke-1 setelah batas main (WaktuPrefs.lim) menit main nyata. */
     private void scheduleBreak() {
         handler.removeCallbacks(breakTask);
-        if (!Prefs.flag(this, "breakremind")) return;
-        long ms = Prefs.get(this).getInt("break_min", 60) * 60000L;
-        breakAt = SystemClock.elapsedRealtime() + ms;
-        handler.postDelayed(breakTask, ms);
+        if (!WaktuPrefs.on(this)) {
+            waktuWasOff = true;
+            breakAt = 0;
+        } else {
+            waktuWasOff = false;
+            long now = SystemClock.elapsedRealtime();
+            alertBase = playedMs;
+            alertLevel = 1;
+            breakAt = now + WaktuPrefs.lim(this) * 60000L;
+        }
+        playTickAt = SystemClock.elapsedRealtime();
+        handler.postDelayed(breakTask, BREAK_TICK_MS);
+    }
+
+    /** Game tidak sedang di layar (aplikasi lain di depan) atau layar mati: lama main tidak bertambah. */
+    private boolean awayFromGame() {
+        try {
+            android.os.PowerManager pm = (android.os.PowerManager) getSystemService(Context.POWER_SERVICE);
+            if (pm != null && !pm.isInteractive()) return true;
+            if (!PermHelper.hasUsageAccess(this) || gamePkg == null || gamePkg.isEmpty()) return false;
+            String fg = pollForeground();
+            return fg != null && !fg.equals(gamePkg) && !isTransientFg(fg);
+        } catch (Throwable e) {
+            return false;
+        }
+    }
+
+    /** Waktunya peringatan: kartu di atas game bila boleh, kalau tidak notifikasi (bila boleh). */
+    private void fireAlert() {
+        final int lv = alertLevel;
+        final long minPlayed = playedMs / 60000L;
+        vibrate(250);
+        boolean shown = false;
+        if (WaktuPrefs.card(this) && PermHelper.canOverlay(this)) {
+            shown = AlertOverlay.show(this, lv, playedMs, new AlertOverlay.Listener() {
+                @Override public void onContinue() {
+                    alertShowing = false;
+                    alertBase = playedMs;
+                    alertLevel = Math.min(3, lv + 1);
+                    playTickAt = SystemClock.elapsedRealtime();
+                }
+                @Override public void onBreakStart() {
+                    alertShowing = true;
+                }
+                @Override public void onBreakFinished() {
+                    vibrate(400);
+                }
+                @Override public void onBreakDone() {
+                    alertShowing = false;
+                    alertBase = playedMs;
+                    alertLevel = 1;
+                    playTickAt = SystemClock.elapsedRealtime();
+                }
+                @Override public void onDismissed() {
+                    alertShowing = false;
+                    playTickAt = SystemClock.elapsedRealtime();
+                }
+            });
+            if (shown) alertShowing = true;
+        }
+        if (!shown) {
+            if (WaktuPrefs.notif(this) && PermHelper.hasNotifPerm(this)) {
+                postSimpleNotification(NOTIF_BREAK_ID, AlertOverlay.title(lv),
+                        AlertOverlay.message(this, lv) + " " + AlertOverlay.playedText(minPlayed) + ".");
+            }
+            // Tanpa kartu: dianggap dilewati, naik ke level berikutnya.
+            alertBase = playedMs;
+            alertLevel = Math.min(3, lv + 1);
+        }
     }
 
     @SuppressWarnings("deprecation")
@@ -1263,7 +1353,9 @@ public class GameService extends Service {
         root.findViewById(R.id.btnTestBreak).setOnClickListener(new View.OnClickListener() {
             @Override public void onClick(View v) {
                 closeSheets();
-                showRemind("Kamu sudah bermain " + playDuration() + ". Minum air putih dan rehatkan mata biar tetap sehat.");
+                if (!AlertOverlay.preview(GameService.this, 1)) {
+                    showRemind("Kamu sudah bermain " + playDuration() + ". Minum air putih dan rehatkan mata biar tetap sehat.");
+                }
             }
         });
         root.findViewById(R.id.btnRemindOk).setOnClickListener(new View.OnClickListener() {
