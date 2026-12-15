@@ -1,13 +1,17 @@
 package com.gameboost.app;
 
-import android.animation.ObjectAnimator;
-import android.animation.PropertyValuesHolder;
 import android.app.Activity;
-import android.app.AlertDialog;
 import android.content.Context;
 import android.content.Intent;
 import android.graphics.Outline;
+import android.graphics.drawable.GradientDrawable;
+import android.os.Build;
 import android.os.Bundle;
+import android.text.SpannableStringBuilder;
+import android.text.Spanned;
+import android.text.TextUtils;
+import android.text.style.ForegroundColorSpan;
+import android.text.style.RelativeSizeSpan;
 import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
@@ -15,7 +19,6 @@ import android.view.ViewOutlineProvider;
 import android.widget.FrameLayout;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
-import android.widget.ScrollView;
 import android.widget.TextView;
 
 import java.util.ArrayList;
@@ -29,115 +32,91 @@ import java.util.Locale;
 import java.util.Map;
 
 /**
- * Catatan: riwayat bermain. Ringkasan lama bermain (7 atau 30 hari) dengan petir "hari ini", grafik batang,
- * kartu bukti manfaat, jam main favorit, game yang paling sering dimainkan, dan daftar sesi per hari.
- * Ketuk sesi untuk membuka detailnya.
+ * Catatan: riwayat bermain. Pilihan 7 atau 30 hari, kartu "hari ini" dengan petir, grafik batang lama main,
+ * tiga angka, bukti manfaat, jam main favorit, game yang paling sering dimainkan, dan daftar sesi per hari.
+ * Ketuk sesi untuk membuka detailnya, tekan lama untuk menghapusnya. Semua angka dari SessionLog (data nyata).
  */
 public class CatatanActivity extends Activity {
 
     private static final int SHOW_FIRST = 8;
-    private static final String[] DAY_SHORT = {"Min", "Sen", "Sel", "Rab", "Kam", "Jum", "Sab"};
-    /** Warna batang "paling sering dimainkan": biru, hijau kebiruan, kuning, lalu abu-abu untuk "Lainnya". */
-    private static final int[] SHARE_COLORS = {0xFF0A6CE0, 0xFF35B6A4, 0xFFF2A33A, 0};
-    private static final int[] SHARE_TEXT = {Ui.BLUE, Ui.GREEN, Ui.ORANGE, 0};
+    /** Warna legenda "paling sering dimainkan": biru, hijau kebiruan, kuning, abu-abu (Lainnya). */
+    private static final int[] SHARE_COLORS = {0xFF1E7CF2, 0xFF12B5B0, 0xFFF5B301, 0xFF9AA8BF};
 
-    private static int shareColor(int i) {
-        return i == 3 ? Ui.ov(0x59) : SHARE_COLORS[i];
-    }
-
-    private LinearLayout col;
+    private boolean createdDark;
+    private Dz.Page pg;
     private LinearLayout host;            // isi yang dibangun ulang
-    private ImageViewHolder trash;
-    private LinearLayout streakBox;       // "N hari beruntun" di judul
-    private TextView streakTxt;
-    private ImageView streakIcon;
-    private ObjectAnimator flame;
+    private DzSeg seg;
+    private FrameLayout trash;
+    private TextView binfo1, binfo2;      // keterangan batang terpilih
     private List<SessionLog.Entry> all = new ArrayList<>();
     private int days = 7;
+    private int selDay = -1;              // indeks batang terpilih (-1 = hari ini)
     private boolean showAll = false;
     private boolean loaded = false;
     private boolean firstBuild = true;
-    private boolean active = false;
+    private boolean animate = true;       // animasi masuk (hanya saat pertama dibuka dan saat ganti 7/30 hari)
     private long loadToken = 0;
-
-    /** Pembungkus kecil agar tombol hapus bisa ditampilkan atau disembunyikan. */
-    private static final class ImageViewHolder {
-        FrameLayout view;
-    }
+    private float[] perDayMin = new float[0];
 
     @Override
-    protected void attachBaseContext(android.content.Context base) {
+    protected void attachBaseContext(Context base) {
         super.attachBaseContext(Tone.wrap(base));
     }
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
-        FrameLayout root = new FrameLayout(this);
-        col = Ui.vbox(this);
-        root.addView(col, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,
-                ViewGroup.LayoutParams.MATCH_PARENT));
-        setContentView(root);
-        Ui.applyInsets(this, root);
+        createdDark = Tone.dark;
+        pg = Dz.page(this, Ui.TAB_LOG);
 
-        trash = new ImageViewHolder();
-        trash.view = Ui.circleButton(this, R.drawable.ic_trash, Ui.RED, 0);
-        trash.view.setOnClickListener(v -> confirmDeleteAll());
-        Motion.press(trash.view);
-        trash.view.setVisibility(View.INVISIBLE);
-        LinearLayout hd = Ui.header(this, "Catatan", "Riwayat main", trash.view);
-        Ui.hideBack(hd);
+        trash = Dz.roundBtn(this, R.drawable.dz_trash, Dz.ink());
+        trash.setContentDescription("Hapus catatan");
+        trash.setOnClickListener(v -> confirmDeleteAll());
+        trash.setVisibility(View.INVISIBLE);
+        LinearLayout hd = Dz.header(this, null, "Catatan", "Riwayat main", trash);
+        pg.content.addView(hd);
 
-        // Lencana rentetan hari: tersembunyi sampai data terbaca dan rentetannya minimal 2 hari.
-        streakBox = Ui.hbox(this);
-        streakBox.setGravity(Gravity.CENTER);
-        streakBox.setBackground(Ui.fill(this, 0x29FF9F0A, 100));
-        streakBox.setPadding(Ui.dp(this, 11), 0, Ui.dp(this, 12), 0);
-        streakIcon = new ImageView(this);
-        streakIcon.setImageResource(R.drawable.ic_bolt);
-        streakIcon.setColorFilter(Ui.ink(Ui.ORANGE));
-        streakBox.addView(streakIcon, Ui.lp(Ui.dp(this, 15), Ui.dp(this, 15)));
-        streakTxt = Ui.tv(this, "", 12.5f, Ui.ORANGE, true);
-        streakTxt.setSingleLine(true);
-        streakTxt.setPadding(Ui.dp(this, 5), 0, 0, 0);
-        streakBox.addView(streakTxt);
-        streakBox.setVisibility(View.GONE);
-        LinearLayout.LayoutParams sl = Ui.lp(ViewGroup.LayoutParams.WRAP_CONTENT, Ui.dp(this, 32));
-        sl.setMarginEnd(Ui.dp(this, 8));
-        hd.addView(streakBox, 2, sl);   // sebelum tombol hapus (indeks 0 kembali, 1 judul, 2 sisanya)
-        col.addView(hd);
+        seg = new DzSeg(this, new String[]{"7 hari", "30 hari"}, 0, 34, new DzSeg.OnPick() {
+            @Override public void pick(int index) {
+                days = index == 0 ? 7 : 30;
+                selDay = -1;
+                showAll = false;
+                animate = true;
+                build();
+            }
+        });
+        seg.setVisibility(View.GONE);
+        LinearLayout.LayoutParams sl = Dz.mw(this, 0);
+        sl.bottomMargin = dp(14);
+        pg.content.addView(seg, sl);
 
-        ScrollView sv = new ScrollView(this);
-        sv.setOverScrollMode(View.OVER_SCROLL_NEVER);
-        sv.setVerticalScrollBarEnabled(false);
-        host = Ui.vbox(this);
-        int side = Ui.dp(this, 16);
-        host.setPadding(side, Ui.dp(this, 8), side, Ui.dp(this, 40));
-        sv.addView(host, new ScrollView.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,
-                ViewGroup.LayoutParams.WRAP_CONTENT));
-        col.addView(sv, Ui.lp(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
-        col.addView(Ui.tabBar(this, Ui.TAB_LOG));
+        host = new LinearLayout(this);
+        host.setOrientation(LinearLayout.VERTICAL);
+        pg.content.addView(host, Dz.mw(this, 0));
+
+        setContentView(pg.root);
+        Motion.rise(hd, 0);
     }
 
     @Override
     protected void onResume() {
         super.onResume();
-        active = true;
         Tone.sync(this);
+        if (Tone.wantDark(getApplicationContext()) != createdDark) {
+            recreate();
+            return;
+        }
         reload();
-    }
-
-    @Override
-    protected void onPause() {
-        active = false;
-        stopFlame();
-        super.onPause();
     }
 
     @Override
     public void finish() {
         super.finish();
         overridePendingTransition(R.anim.pop_in, R.anim.pop_out);
+    }
+
+    private int dp(float v) {
+        return Ui.dp(this, v);
     }
 
     private void reload() {
@@ -156,6 +135,7 @@ public class CatatanActivity extends Activity {
                         if (isFinishing() || isDestroyed() || token != loadToken) return;
                         all = list;
                         loaded = true;
+                        animate = firstBuild;
                         build();
                     }
                 });
@@ -163,60 +143,25 @@ public class CatatanActivity extends Activity {
         }, "gb-load-catatan").start();
     }
 
-    // ---------------------------------------------------------------- lencana rentetan
-
-    private void updateStreak() {
-        int n = loaded ? SessionLog.streakDays(all) : 0;
-        if (n >= 2) {
-            streakTxt.setText(n + " hari beruntun");
-            streakBox.setVisibility(View.VISIBLE);
-            startFlame();
-        } else {
-            streakBox.setVisibility(View.GONE);
-            stopFlame();
-        }
-    }
-
-    private void startFlame() {
-        stopFlame();
-        if (!active || !Motion.enabled(this)) return;
-        flame = ObjectAnimator.ofPropertyValuesHolder(streakIcon,
-                PropertyValuesHolder.ofFloat(View.SCALE_X, 1f, 1.16f),
-                PropertyValuesHolder.ofFloat(View.SCALE_Y, 1f, 1.16f));
-        flame.setDuration(900);
-        flame.setRepeatCount(ObjectAnimator.INFINITE);
-        flame.setRepeatMode(ObjectAnimator.REVERSE);
-        flame.start();
-    }
-
-    private void stopFlame() {
-        if (flame != null) {
-            flame.cancel();
-            flame = null;
-        }
-        if (streakIcon != null) {
-            streakIcon.setScaleX(1f);
-            streakIcon.setScaleY(1f);
-        }
-    }
-
     // ---------------------------------------------------------------- susunan
 
     private LinearLayout.LayoutParams block(float topDp) {
-        return Ui.lpMargin(this, ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, topDp, 0);
+        return Dz.mw(this, topDp);
     }
 
     private void build() {
         host.removeAllViews();
-        trash.view.setVisibility(all.isEmpty() ? View.INVISIBLE : View.VISIBLE);
-        updateStreak();
+        boolean has = loaded && !all.isEmpty();
+        trash.setVisibility(has ? View.VISIBLE : View.INVISIBLE);
+        seg.setVisibility(has ? View.VISIBLE : View.GONE);
+        seg.select(days == 7 ? 0 : 1);
         if (!loaded) return;
-        if (all.isEmpty()) {
-            host.addView(emptyState());
+        if (!has) {
+            host.addView(emptyState(), block(0));
+            if (animate) Motion.stagger(host, 60);
+            firstBuild = false;
             return;
         }
-
-        host.addView(segmented());
 
         long now = System.currentTimeMillis();
         long today = SessionLog.dayIndex(now);
@@ -260,8 +205,10 @@ public class CatatanActivity extends Activity {
                 prevMs += e.durMs;
             }
         }
+        perDayMin = perDay;
 
-        host.addView(summaryCard(perDay, totalMs, prevMs, todayMs), block(12));
+        host.addView(heroCard(totalMs, prevMs, todayMs, SessionLog.streakDays(all)), block(0));
+        host.addView(chartCard(perDay), block(12));
 
         int sessions = inRange.size();
         if (sessions > 0) {
@@ -274,14 +221,12 @@ public class CatatanActivity extends Activity {
         }
         if (totalMs > 0) {
             host.addView(hoursCard(perHourSec), block(12));
-            host.addView(shareCard(byGame, sessionsOf, pkgOf, totalMs), block(12));
+            host.addView(shareCard(byGame, sessionsOf, totalMs), block(12));
         }
-        host.addView(sessionsBlock(inRange), block(16));
+        addSessions(inRange);
 
-        if (firstBuild) {
-            firstBuild = false;
-            Motion.stagger(host, 0);
-        }
+        if (animate) Motion.stagger(host, 60);
+        firstBuild = false;
     }
 
     /** Bagi lama sesi ke jam-jam yang dilewatinya (detik per jam, 0..23, menurut jam di HP). */
@@ -304,208 +249,269 @@ public class CatatanActivity extends Activity {
         }
     }
 
-    private View emptyState() {
-        LinearLayout c = Ui.card(this, 22, 24);
-        c.setGravity(Gravity.CENTER_HORIZONTAL);
-        BoltView bolt = new BoltView(this).decoration(0xFF1E7CF2, 0xFF0A4FC4, 230, true);
-        c.addView(bolt, Ui.lp(Ui.dp(this, 52), Ui.dp(this, 96)));
-        bolt.animateIn(100);
-        TextView t = Ui.tv(this, "Belum ada catatan", 17, Ui.TEXT, true);
-        t.setGravity(Gravity.CENTER);
-        c.addView(t, Ui.lpMargin(this, ViewGroup.LayoutParams.WRAP_CONTENT,
-                ViewGroup.LayoutParams.WRAP_CONTENT, 10, 0));
-        TextView s = Ui.tv(this, "Mainkan game dengan Mode Game aktif. Begitu kamu keluar dari game, "
-                + "catatan lama bermain, ping, suhu, dan baterai muncul di sini.", 13, Ui.MUTED, false);
-        s.setGravity(Gravity.CENTER);
-        s.setLineSpacing(Ui.dp(this, 3), 1f);
-        c.addView(s, Ui.lpMargin(this, ViewGroup.LayoutParams.MATCH_PARENT,
-                ViewGroup.LayoutParams.WRAP_CONTENT, 8, 0));
+    // ---------------------------------------------------------------- pembantu teks
+
+    /** Kartu isi 16 dp seperti ".card.pad" di prototipe. */
+    private LinearLayout padCard() {
+        LinearLayout c = Dz.cardBox(this);
+        c.setPadding(dp(16), dp(16), dp(16), dp(16));
         return c;
     }
 
-    private View segmented() {
-        LinearLayout seg = Ui.hbox(this);
-        seg.setBackground(Ui.fill(this, Ui.ov(0x1A), 14));
-        int p = Ui.dp(this, 4);
-        seg.setPadding(p, p, p, p);
-        int[] opts = {7, 30};
-        for (int i = 0; i < opts.length; i++) {
-            final int n = opts[i];
-            TextView t = Ui.tv(this, n + " hari", 14, n == days ? Ui.WHITE : Ui.MUTED, true);
-            t.setGravity(Gravity.CENTER);
-            t.setClickable(true);
-            if (n == days) t.setBackground(Ui.fill(this, 0xFF0A6CE0, 11));
-            t.setOnClickListener(v -> {
-                if (days == n) return;
-                days = n;
-                showAll = false;
-                build();
-            });
-            seg.addView(t, Ui.lp(0, Ui.dp(this, 36), 1f));
-        }
-        return seg;
+    /** "angka" lalu satuan kecil berwarna (mis. 41 ms, 1,8 GB). */
+    private static CharSequence numUnit(String num, String unit, float ratio, int unitColor) {
+        if (unit == null || unit.isEmpty()) return num;
+        SpannableStringBuilder sb = new SpannableStringBuilder(num);
+        int s = sb.length();
+        sb.append(' ').append(unit);
+        sb.setSpan(new RelativeSizeSpan(ratio), s, sb.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+        sb.setSpan(new ForegroundColorSpan(unitColor), s, sb.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+        return sb;
     }
 
-    // ---------------------------------------------------------------- ringkasan + petir
+    private static void smallUnit(SpannableStringBuilder sb, String u, boolean gap) {
+        int s = sb.length();
+        sb.append(' ').append(u);
+        if (gap) sb.append("  ");
+        sb.setSpan(new RelativeSizeSpan(17f / 40f), s, sb.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+        sb.setSpan(new ForegroundColorSpan(Dz.mut()), s, sb.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+    }
 
-    private View summaryCard(float[] perDay, long totalMs, long prevMs, long todayMs) {
-        LinearLayout card = Ui.card(this, 18, 24);
+    /** "8 j 22 m" dengan huruf satuan dikecilkan, dari jumlah menit. */
+    private static CharSequence bigDur(long min) {
+        min = Math.max(0, min);
+        SpannableStringBuilder sb = new SpannableStringBuilder();
+        long h = min / 60, r = min % 60;
+        if (h > 0) {
+            sb.append(String.valueOf(h));
+            smallUnit(sb, "j", true);
+        }
+        sb.append(String.valueOf(r));
+        smallUnit(sb, "m", false);
+        return sb;
+    }
 
-        LinearLayout top = Ui.hbox(this);
-        top.setGravity(Gravity.TOP);
+    /** "22 m" atau "1 j 5 m". */
+    private static String durShort(long min) {
+        min = Math.max(0, min);
+        long h = min / 60, r = min % 60;
+        return h > 0 ? h + " j " + r + " m" : r + " m";
+    }
 
-        LinearLayout left = Ui.vbox(this);
-        TextView cap = Ui.tv(this, days == 7 ? "LAMA BERMAIN MINGGU INI" : "LAMA BERMAIN 30 HARI", 11,
-                Ui.MUTED, true);
-        cap.setLetterSpacing(0.08f);
-        left.addView(cap);
+    private void count(TextView tv, int to, long delay, Motion.Fmt fmt) {
+        if (animate) Motion.countUp(tv, to, delay, fmt);
+        else tv.setText(fmt.format(to));
+    }
 
-        final TextView big = Ui.tv(this, "", 36, Ui.TEXT, true);
+    private TextView capt(String s, int color) {
+        TextView t = Dz.t(this, s, 11.5f, color, 700);
+        t.setLetterSpacing(0.08f);
+        return t;
+    }
+
+    // ---------------------------------------------------------------- kondisi kosong
+
+    private View emptyState() {
+        LinearLayout c = Dz.cardBox(this);
+        c.setGravity(Gravity.CENTER_HORIZONTAL);
+        c.setPadding(dp(24), dp(28), dp(24), dp(24));
+        BoltView bolt = new BoltView(this).decoration(0xFF3C93FA, 0xFF1A6BDB, 230, true);
+        c.addView(bolt, new LinearLayout.LayoutParams(dp(52), dp(96)));
+        if (animate) bolt.animateIn(100);
+        TextView t = Dz.t(this, "Belum ada catatan", 17, Dz.ink(), 700);
+        t.setGravity(Gravity.CENTER);
+        c.addView(t, Dz.mw(this, 12));
+        TextView s = Dz.body(this, "Mainkan game dengan Mode Game aktif. Begitu kamu keluar dari game, "
+                + "catatan lama bermain, ping, suhu, dan baterai muncul di sini.", 13, Dz.mut());
+        s.setGravity(Gravity.CENTER);
+        c.addView(s, Dz.mw(this, 8));
+        DzBtn go = new DzBtn(this, DzBtn.SOFT, "Ke Beranda", 0);
+        go.setOnClickListener(v -> Ui.goTab(this, Ui.TAB_HOME));
+        Motion.press(go);
+        c.addView(go, Dz.mw(this, 18));
+        return c;
+    }
+
+    // ---------------------------------------------------------------- hero "hari ini"
+
+    private View heroCard(long totalMs, long prevMs, long todayMs, int streak) {
+        LinearLayout card = padCard();
+        LinearLayout row = new LinearLayout(this);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+
+        LinearLayout left = new LinearLayout(this);
+        left.setOrientation(LinearLayout.VERTICAL);
+        left.addView(capt(days == 7 ? "LAMA BERMAIN MINGGU INI" : "LAMA BERMAIN 30 HARI", Dz.mut()));
+
+        TextView big = Dz.t(this, "", 40, Dz.ink(), 700);
         big.setLetterSpacing(-0.03f);
         big.setSingleLine(true);
-        int totalMin = Math.round(totalMs / 60000f);
-        if (totalMin >= 1) {
-            Motion.countUp(big, totalMin, 250, new Motion.Fmt() {
-                @Override public CharSequence format(int v) {
-                    return SessionLog.bigMinutes(v);
-                }
-            });
-        } else {
-            big.setText(SessionLog.bigDuration(totalMs));
-        }
-        left.addView(big, Ui.lpMargin(this, ViewGroup.LayoutParams.WRAP_CONTENT,
-                ViewGroup.LayoutParams.WRAP_CONTENT, 6, 0));
+        count(big, Math.round(totalMs / 60000f), 250, new Motion.Fmt() {
+            @Override public CharSequence format(int v) {
+                return bigDur(v);
+            }
+        });
+        left.addView(big, Dz.mw(this, 8));
 
         if (prevMs > 0) {
             int pct = Math.round((totalMs - prevMs) * 100f / prevMs);
             boolean up = pct >= 0;
-            TextView chip = Ui.tv(this, (up ? "↑ " : "↓ ") + Math.abs(pct) + "% dari "
-                    + (days == 7 ? "minggu lalu" : "30 hari lalu"), 12, up ? Ui.GREEN : Ui.ORANGE, true);
-            chip.setPadding(Ui.dp(this, 10), Ui.dp(this, 5), Ui.dp(this, 10), Ui.dp(this, 5));
-            chip.setBackground(Ui.fill(this, up ? 0x2930D158 : 0x29FF9F0A, 100));
-            left.addView(chip, Ui.lpMargin(this, ViewGroup.LayoutParams.WRAP_CONTENT,
-                    ViewGroup.LayoutParams.WRAP_CONTENT, 12, 0));
-        } else {
-            left.addView(Ui.tv(this, "dalam " + days + " hari terakhir", 12, Ui.MUTED, false),
-                    Ui.lpMargin(this, ViewGroup.LayoutParams.WRAP_CONTENT,
-                            ViewGroup.LayoutParams.WRAP_CONTENT, 10, 0));
+            TextView chip = Dz.chip(this, (up ? "↑ " : "↓ ") + Math.abs(pct) + "% dari "
+                            + (days == 7 ? "minggu lalu" : "30 hari lalu"),
+                    up ? Dz.okBg() : Dz.track(), up ? Dz.OK : Dz.mut(), 12);
+            LinearLayout.LayoutParams cl = Dz.wrap(this, 12, 0);
+            left.addView(chip, cl);
         }
-        top.addView(left, Ui.lp(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        String sub = streak > 0 ? streak + " hari beruntun · " + days + " hari terakhir" : days + " hari terakhir";
+        left.addView(Dz.t(this, sub, 11.5f, Dz.mut(), 600), Dz.wrap(this, prevMs > 0 ? 8 : 12, 0));
+        row.addView(left, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
 
-        // Petir "hari ini": terisi dari bawah menurut menit hari ini (penuh di 60 menit), angka tepat di tengah.
+        // Petir "hari ini": terisi dari bawah menurut menit hari ini (penuh di 60 menit), angka di tengah.
         int todayMin = Math.round(todayMs / 60000f);
-        LinearLayout gcol = Ui.vbox(this);
+        LinearLayout gcol = new LinearLayout(this);
+        gcol.setOrientation(LinearLayout.VERTICAL);
         gcol.setGravity(Gravity.CENTER_HORIZONTAL);
-        BoltView bolt = new BoltView(this).gauge(Math.min(1f, todayMin / 60f));
-        bolt.setCount(todayMin, "mnt", 20f, 9.5f);
-        gcol.addView(bolt, Ui.lp(Ui.dp(this, 68), Ui.dp(this, 125)));
-        TextView gcap = Ui.tv(this, "hari ini", 10.5f, Ui.MUTED, true);
-        gcap.setGravity(Gravity.CENTER);
-        gcol.addView(gcap, Ui.lpMargin(this, ViewGroup.LayoutParams.WRAP_CONTENT,
-                ViewGroup.LayoutParams.WRAP_CONTENT, 4, 0));
-        top.addView(gcol, Ui.lp(Ui.dp(this, 70), ViewGroup.LayoutParams.WRAP_CONTENT));
-        card.addView(top);
-        bolt.animateIn(450);
+        BoltView bolt = new BoltView(this).decoration(0xFF5CB8FF, 0xFF1A6BDB, 255, false)
+                .gauge(Math.min(1f, todayMin / 60f));
+        bolt.setCount(todayMin, "", 17f, 9f);
+        gcol.addView(bolt, new LinearLayout.LayoutParams(dp(54), dp(100)));
+        if (animate) bolt.animateIn(300);
+        gcol.addView(Dz.t(this, "hari ini", 11.5f, Dz.mut(), 600), Dz.wrap(this, 6, 0));
+        LinearLayout.LayoutParams gl = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT);
+        gl.setMarginStart(dp(14));
+        row.addView(gcol, gl);
+        card.addView(row);
+        return card;
+    }
+
+    // ---------------------------------------------------------------- grafik batang
+
+    private String dayLabel(int idx) {
+        Calendar c = Calendar.getInstance();
+        c.add(Calendar.DAY_OF_MONTH, -(days - 1 - idx));
+        return SessionLog.DAY_SHORT[c.get(Calendar.DAY_OF_WEEK) - 1] + ", " + c.get(Calendar.DAY_OF_MONTH) + " "
+                + SessionLog.MONTH[c.get(Calendar.MONTH)];
+    }
+
+    private View chartCard(float[] perDay) {
+        LinearLayout card = padCard();
+        final int last = perDay.length - 1;
+        int sel = selDay < 0 || selDay > last ? last : selDay;
+
+        LinearLayout info = new LinearLayout(this);
+        info.setOrientation(LinearLayout.HORIZONTAL);
+        info.setGravity(Gravity.CENTER_VERTICAL);
+        binfo1 = Dz.t(this, dayLabel(sel), 13.5f, Dz.ink(), 700);
+        info.addView(binfo1, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        binfo2 = Dz.t(this, durShort(Math.round(perDay[sel])), 13.5f, Dz.PRI, 700);
+        info.addView(binfo2);
+        card.addView(info, Dz.mw(this, 2));
 
         String[] labels = new String[days];
         Calendar c = Calendar.getInstance();
         for (int i = 0; i < days; i++) {
             c.setTimeInMillis(System.currentTimeMillis());
             c.add(Calendar.DAY_OF_MONTH, -(days - 1 - i));
-            labels[i] = days == 7 ? DAY_SHORT[c.get(Calendar.DAY_OF_WEEK) - 1]
-                    : String.valueOf(c.get(Calendar.DAY_OF_MONTH));
+            labels[i] = days == 7 ? SessionLog.DAY_SHORT[c.get(Calendar.DAY_OF_WEEK) - 1] : "";
         }
-        BarChartView bars = new BarChartView(this);
-        bars.setData(perDay, labels, days - 1, days == 7 ? 1 : 5);
-        card.addView(bars, Ui.lpMargin(this, ViewGroup.LayoutParams.MATCH_PARENT, Ui.dp(this, 170), 12, 0));
-        bars.animateIn();
+        CatatanBarChart chart = new CatatanBarChart(this);
+        chart.setData(perDay, labels, days == 30);
+        chart.setSelected(sel);
+        chart.setOnPick(new CatatanBarChart.OnPick() {
+            @Override public void pick(int index) {
+                selDay = index;
+                binfo1.setText(dayLabel(index));
+                binfo2.setText(durShort(Math.round(perDayMin[index])));
+                if (Motion.enabled(CatatanActivity.this)) {
+                    binfo2.setAlpha(0.3f);
+                    binfo2.setTranslationY(dp(4));
+                    binfo2.animate().alpha(1f).translationY(0f).setDuration(300).setInterpolator(Motion.IOS).start();
+                }
+            }
+        });
+        LinearLayout.LayoutParams chl = Dz.mw(this, 14);
+        chl.height = dp(150);
+        card.addView(chart, chl);
+        if (animate) chart.animateIn();
+
+        if (days == 30) {
+            LinearLayout ax = new LinearLayout(this);
+            ax.setOrientation(LinearLayout.HORIZONTAL);
+            Calendar f = Calendar.getInstance();
+            f.add(Calendar.DAY_OF_MONTH, -29);
+            ax.addView(Dz.t(this, f.get(Calendar.DAY_OF_MONTH) + " " + SessionLog.MONTH[f.get(Calendar.MONTH)],
+                    10.5f, Dz.mut(), 600), new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+            ax.addView(Dz.t(this, "Hari ini", 10.5f, Dz.mut(), 600));
+            card.addView(ax, Dz.mw(this, 6));
+        }
         return card;
     }
 
     // ---------------------------------------------------------------- tiga kartu angka
 
     private View statsRow(int sessions, int pingAvg, float peakTemp) {
-        LinearLayout row = Ui.hbox(this);
-        row.setGravity(Gravity.TOP);
+        LinearLayout row = new LinearLayout(this);
+        row.setOrientation(LinearLayout.HORIZONTAL);
 
-        row.addView(miniStat(R.drawable.ic_gamepad, Ui.BLUE, sessions, "", "Sesi main", Ui.MUTED, 300),
-                tileLp(0));
+        row.addView(miniStat(R.drawable.dz_game, Dz.PRI, sessions, "", "Sesi main", 300), tileLp(0));
 
         String pingLabel = "Ping rata-rata";
-        int pingColor = Ui.MUTED;
         if (pingAvg >= 0) {
-            if (pingAvg <= 70) {
-                pingLabel = "Ping bagus";
-                pingColor = Ui.GREEN;
-            } else if (pingAvg <= 130) {
-                pingLabel = "Ping sedang";
-                pingColor = Ui.ORANGE;
-            } else {
-                pingLabel = "Ping tinggi";
-                pingColor = Ui.RED;
-            }
+            pingLabel = pingAvg <= 70 ? "Ping bagus" : (pingAvg <= 130 ? "Ping sedang" : "Ping tinggi");
         }
-        row.addView(miniStat(R.drawable.ic_wifi, Ui.GREEN, pingAvg, " ms", pingLabel, pingColor, 360), tileLp(10));
+        row.addView(miniStat(R.drawable.dz_wifi, Dz.OK, pingAvg, "ms", pingLabel, 360), tileLp(10));
 
         int temp = peakTemp > 0f ? Math.round(peakTemp) : -1;
-        row.addView(miniStat(R.drawable.ic_temp, Ui.ORANGE, temp, " °C", "Suhu puncak",
-                temp >= 0 ? Ui.ORANGE : Ui.MUTED, 420), tileLp(10));
+        row.addView(miniStat(R.drawable.dz_temp, Dz.WARN, temp, "°C", "Suhu puncak", 420), tileLp(10));
         return row;
     }
 
     private LinearLayout.LayoutParams tileLp(float startDp) {
         LinearLayout.LayoutParams l = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f);
-        l.setMarginStart(Ui.dp(this, startDp));
+        l.setMarginStart(dp(startDp));
         return l;
     }
 
     /** Kartu angka kecil. value < 0 = tidak ada data (ditulis "—"). */
-    private View miniStat(int iconRes, int color, int value, String unit, String label, int labelColor, long delay) {
-        LinearLayout t = Ui.card(this, 14, 22);
-        FrameLayout chip = new FrameLayout(this);
-        chip.setBackground(Ui.fill(this, (color & 0x00FFFFFF) | 0x26000000, 100));
-        ImageView iv = new ImageView(this);
-        iv.setImageResource(iconRes);
-        iv.setColorFilter(Ui.ink(color));
-        chip.addView(iv, new FrameLayout.LayoutParams(Ui.dp(this, 18), Ui.dp(this, 18), Gravity.CENTER));
-        t.addView(chip, Ui.lp(Ui.dp(this, 32), Ui.dp(this, 32)));
+    private View miniStat(int iconRes, int color, int value, final String unit, String label, long delay) {
+        LinearLayout t = Dz.cardBox(this);
+        t.setPadding(dp(12), dp(13), dp(12), dp(13));
+        FrameLayout tile = Dz.iconTile(this, iconRes, color, true, 28, 9);
+        LinearLayout.LayoutParams tl = new LinearLayout.LayoutParams(dp(28), dp(28));
+        tl.bottomMargin = dp(9);
+        t.addView(tile, tl);
 
-        LinearLayout vr = new LinearLayout(this);
-        vr.setOrientation(LinearLayout.HORIZONTAL);
-        TextView v = Ui.tv(this, "", 24, value >= 0 ? Ui.TEXT : Ui.MUTED, true);
+        TextView v = Dz.t(this, "", 20, value >= 0 ? Dz.ink() : Dz.mut(), 700);
         v.setSingleLine(true);
         v.setLetterSpacing(-0.02f);
         if (value >= 0) {
-            Motion.countUp(v, value, delay, new Motion.Fmt() {
+            count(v, value, delay, new Motion.Fmt() {
                 @Override public CharSequence format(int x) {
-                    return String.valueOf(x);
+                    return numUnit(String.valueOf(x), unit, 0.6f, Dz.mut());
                 }
             });
         } else {
             v.setText("—");
         }
-        vr.addView(v);
-        if (value >= 0 && !unit.isEmpty()) {
-            TextView un = Ui.tv(this, unit, 12, Ui.MUTED, false);
-            un.setSingleLine(true);
-            vr.addView(un);
-        }
-        t.addView(vr, Ui.lpMargin(this, ViewGroup.LayoutParams.WRAP_CONTENT,
-                ViewGroup.LayoutParams.WRAP_CONTENT, 10, 0));
-        TextView l = Ui.tv(this, label, 12, labelColor, true);
+        t.addView(v);
+        TextView l = Dz.t(this, label, 11.5f, Dz.mut(), 500);
         l.setSingleLine(true);
-        l.setEllipsize(android.text.TextUtils.TruncateAt.END);
-        t.addView(l, Ui.lpMargin(this, ViewGroup.LayoutParams.WRAP_CONTENT,
-                ViewGroup.LayoutParams.WRAP_CONTENT, 1, 0));
+        l.setEllipsize(TextUtils.TruncateAt.END);
+        t.addView(l, Dz.mw(this, 2));
         return t;
     }
 
     // ---------------------------------------------------------------- bukti manfaat
 
     private View proofCard(long ramMb, int frozenAvg, int missed) {
-        final int radius = Ui.dp(this, 24);
+        final int radius = dp(18);
         FrameLayout f = new FrameLayout(this);
-        f.setBackground(Ui.gradient(this, 0xFF0A4FC4, 0xFF1E6FE8, 24));
+        GradientDrawable g = new GradientDrawable(GradientDrawable.Orientation.TL_BR,
+                Tone.dark ? new int[]{0xFF1B58B8, 0xFF0A2A6B} : new int[]{0xFF2A7FEA, 0xFF0E3F9F});
+        g.setCornerRadius(radius);
+        f.setBackground(g);
         f.setOutlineProvider(new ViewOutlineProvider() {
             @Override public void getOutline(View view, Outline o) {
                 o.setRoundRect(0, 0, view.getWidth(), view.getHeight(), radius);
@@ -513,86 +519,77 @@ public class CatatanActivity extends Activity {
         });
         f.setClipToOutline(true);
 
-        // Petir utuh di dalam kartu (tinggi mengikuti kartu, jarak 12 dp atas dan bawah, 14 dp dari kanan), di belakang isi.
-        BoltView deco = new BoltView(this).decoration(0xFFFFFFFF, 0xFFFFFFFF, 46, true);
-        FrameLayout.LayoutParams dl = new FrameLayout.LayoutParams(Ui.dp(this, 76), ViewGroup.LayoutParams.MATCH_PARENT,
-                Gravity.TOP | Gravity.END);
-        dl.topMargin = Ui.dp(this, 12);
-        dl.bottomMargin = Ui.dp(this, 12);
-        dl.setMarginEnd(Ui.dp(this, 14));
+        // Petir utuh di pojok kanan atas (62 x 112 dp, 14 dp dari tepi), di belakang isi.
+        BoltView deco = new BoltView(this).decoration(0xFFFFFFFF, 0xFFFFFFFF, 43, true);
+        FrameLayout.LayoutParams dl = new FrameLayout.LayoutParams(dp(62), dp(112), Gravity.TOP | Gravity.END);
+        dl.topMargin = dp(14);
+        dl.setMarginEnd(dp(14));
         f.addView(deco, dl);
 
-        LinearLayout in = Ui.vbox(this);
-        int pad = Ui.dp(this, 20);
-        in.setPadding(pad, pad, pad, pad);
-        TextView cap = Ui.tv(this, days == 7 ? "BUKTI MANFAAT MINGGU INI" : "BUKTI MANFAAT 30 HARI TERAKHIR", 11,
-                0xEBFFFFFF, true);
-        cap.setLetterSpacing(0.08f);
-        in.addView(cap);
-        TextView title = Ui.tv(this, "HP kamu lebih lega tiap kali main", 20, Ui.WHITE, true);
-        in.addView(title, Ui.lpMargin(this, ViewGroup.LayoutParams.MATCH_PARENT,
-                ViewGroup.LayoutParams.WRAP_CONTENT, 8, 0));
+        LinearLayout in = new LinearLayout(this);
+        in.setOrientation(LinearLayout.VERTICAL);
+        in.setPadding(dp(16), dp(18), dp(16), dp(16));
+        in.addView(capt(days == 7 ? "BUKTI MANFAAT MINGGU INI" : "BUKTI MANFAAT 30 HARI", 0xB8FFFFFF));
+        TextView title = Dz.t(this, "HP kamu lebih lega tiap kali main", 19, 0xFFFFFFFF, 700);
+        title.setLetterSpacing(-0.015f);
+        title.setMaxWidth(dp(200));
+        title.setLineSpacing(0f, 1.05f);
+        LinearLayout.LayoutParams tl = Dz.mw(this, 6);
+        tl.bottomMargin = dp(14);
+        in.addView(title, tl);
 
-        LinearLayout tiles = Ui.hbox(this);
-        tiles.setGravity(Gravity.TOP);
+        LinearLayout tiles = new LinearLayout(this);
+        tiles.setOrientation(LinearLayout.HORIZONTAL);
         int tenths = (int) Math.min(Integer.MAX_VALUE, Math.round(ramMb * 10.0 / 1024.0));
         tiles.addView(proofTile(tenths, new Motion.Fmt() {
             @Override public CharSequence format(int v) {
-                return SessionLog.dec1(v / 10.0);
+                return numUnit(SessionLog.dec1(v / 10.0), "GB", 11f / 19f, 0xCCFFFFFF);
             }
-        }, " GB", "RAM dilegakan", 500), tileLp(0));
+        }, "RAM dilegakan", 500), tileLp(0));
         tiles.addView(proofTile(frozenAvg, new Motion.Fmt() {
             @Override public CharSequence format(int v) {
-                return String.valueOf(v);
+                return numUnit(String.valueOf(v), "app", 11f / 19f, 0xCCFFFFFF);
             }
-        }, " app", "Dibekukan per sesi", 560), tileLp(10));
+        }, "Dibekukan per sesi", 560), tileLp(8));
         tiles.addView(proofTile(missed, new Motion.Fmt() {
             @Override public CharSequence format(int v) {
                 return String.valueOf(v);
             }
-        }, "", "Notifikasi ditahan", 620), tileLp(10));
-        in.addView(tiles, Ui.lpMargin(this, ViewGroup.LayoutParams.MATCH_PARENT,
-                ViewGroup.LayoutParams.WRAP_CONTENT, 16, 0));
+        }, "Notifikasi ditahan", 620), tileLp(8));
+        in.addView(tiles, Dz.mw(this, 0));
         f.addView(in, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.WRAP_CONTENT));
-
-        f.addView(new ShineView(this, 24), new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,
-                ViewGroup.LayoutParams.MATCH_PARENT));
-        deco.animateIn(300);
+        f.setElevation(dp(6));
+        if (Build.VERSION.SDK_INT >= 28) f.setOutlineSpotShadowColor(0xFF0E3F9F);
+        if (animate) deco.animateIn(300);
         return f;
     }
 
-    private View proofTile(int value, Motion.Fmt fmt, String unit, String label, long delay) {
-        LinearLayout t = Ui.vbox(this);
-        t.setBackground(Ui.fill(this, 0x2BFFFFFF, 16));
-        t.setPadding(Ui.dp(this, 10), Ui.dp(this, 12), Ui.dp(this, 10), Ui.dp(this, 12));
-        LinearLayout vr = new LinearLayout(this);
-        vr.setOrientation(LinearLayout.HORIZONTAL);
-        TextView v = Ui.tv(this, "", 22, Ui.WHITE, true);
+    private View proofTile(int value, Motion.Fmt fmt, String label, long delay) {
+        LinearLayout t = new LinearLayout(this);
+        t.setOrientation(LinearLayout.VERTICAL);
+        t.setBackground(Dz.solid(this, 0x21FFFFFF, 13));
+        t.setPadding(dp(10), dp(10), dp(10), dp(9));
+        TextView v = Dz.t(this, "", 19, 0xFFFFFFFF, 700);
         v.setSingleLine(true);
         v.setLetterSpacing(-0.02f);
-        Motion.countUp(v, value, delay, fmt);
-        vr.addView(v);
-        if (!unit.isEmpty()) {
-            TextView un = Ui.tv(this, unit, 11, Ui.WHITE, true);
-            un.setSingleLine(true);
-            vr.addView(un);
-        }
-        t.addView(vr);
-        TextView l = Ui.tv(this, label, 11.5f, Ui.WHITE, false);
-        l.setLineSpacing(0f, 1.05f);
-        t.addView(l, Ui.lpMargin(this, ViewGroup.LayoutParams.WRAP_CONTENT,
-                ViewGroup.LayoutParams.WRAP_CONTENT, 3, 0));
+        count(v, value, delay, fmt);
+        t.addView(v);
+        TextView l = Dz.t(this, label, 10.5f, 0xCCFFFFFF, 500);
+        l.setLineSpacing(0f, 1.1f);
+        t.addView(l, Dz.mw(this, 2));
         return t;
     }
 
     // ---------------------------------------------------------------- jam main favorit
 
     private View hoursCard(long[] perHourSec) {
-        LinearLayout card = Ui.card(this, 18, 24);
-        LinearLayout head = Ui.hbox(this);
-        head.addView(Ui.tv(this, "Jam main favorit", 16, Ui.TEXT, true),
-                Ui.lp(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        LinearLayout card = padCard();
+        LinearLayout head = new LinearLayout(this);
+        head.setOrientation(LinearLayout.HORIZONTAL);
+        head.setGravity(Gravity.BOTTOM);
+        head.addView(Dz.t(this, "Jam main favorit", 16.5f, Dz.ink(), 700),
+                new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
         // Jendela 3 jam berurutan dengan waktu main terbanyak.
         int bestStart = 0;
         long best = -1;
@@ -604,17 +601,28 @@ public class CatatanActivity extends Activity {
             }
         }
         if (best > 0) {
-            TextView peak = Ui.tv(this, partOfDay(bestStart + 1) + ", "
-                    + String.format(Locale.US, "%02d.00–%02d.00", bestStart, (bestStart + 3) % 24), 12.5f,
-                    Ui.BLUE, true);
+            TextView peak = Dz.t(this, String.format(Locale.US, "%02d.00–%02d.00", bestStart, (bestStart + 3) % 24)
+                    + " · " + partOfDay(bestStart + 1), 11.5f, Dz.PRI, 700);
             peak.setSingleLine(true);
             head.addView(peak);
         }
         card.addView(head);
-        HourBarsView hv = new HourBarsView(this);
-        hv.setData(perHourSec);
-        card.addView(hv, Ui.lpMargin(this, ViewGroup.LayoutParams.MATCH_PARENT, Ui.dp(this, 86), 14, 0));
-        hv.animateIn(400);
+
+        CatatanHourBars hv = new CatatanHourBars(this);
+        hv.setData(perHourSec, best > 0 ? bestStart : -1);
+        LinearLayout.LayoutParams hvl = Dz.mw(this, 14);
+        hvl.height = dp(62);
+        card.addView(hv, hvl);
+        if (animate) hv.animateIn();
+
+        LinearLayout ax = new LinearLayout(this);
+        ax.setOrientation(LinearLayout.HORIZONTAL);
+        String[] hs = {"00", "06", "12", "18", "23"};
+        for (int i = 0; i < hs.length; i++) {
+            if (i > 0) ax.addView(new View(this), new LinearLayout.LayoutParams(0, 1, 1f));
+            ax.addView(Dz.t(this, hs[i], 10.5f, Dz.mut(), 600));
+        }
+        card.addView(ax, Dz.mw(this, 6));
         return card;
     }
 
@@ -628,10 +636,9 @@ public class CatatanActivity extends Activity {
 
     // ---------------------------------------------------------------- paling sering dimainkan
 
-    private View shareCard(Map<String, Long> byGame, Map<String, Integer> sessionsOf, Map<String, String> pkgOf,
-                           long totalMs) {
-        LinearLayout card = Ui.card(this, 18, 24);
-        card.addView(Ui.tv(this, "Paling sering dimainkan", 16, Ui.TEXT, true));
+    private View shareCard(Map<String, Long> byGame, Map<String, Integer> sessionsOf, long totalMs) {
+        LinearLayout card = padCard();
+        card.addView(Dz.t(this, "Paling sering dimainkan", 16.5f, Dz.ink(), 700));
 
         List<Map.Entry<String, Long>> list = new ArrayList<>(byGame.entrySet());
         Collections.sort(list, new Comparator<Map.Entry<String, Long>>() {
@@ -640,7 +647,6 @@ public class CatatanActivity extends Activity {
             }
         });
         String[] names = new String[4];
-        String[] pkgs = new String[4];
         long[] vals = new long[4];
         int[] cnts = new int[4];
         int n = 0;
@@ -650,7 +656,6 @@ public class CatatanActivity extends Activity {
             int sc = c == null ? 0 : c;
             if (i < 3) {
                 names[n] = key;
-                pkgs[n] = pkgOf.get(key);
                 vals[n] = list.get(i).getValue();
                 cnts[n] = sc;
                 n++;
@@ -664,138 +669,137 @@ public class CatatanActivity extends Activity {
             }
         }
 
-        LinearLayout bar = Ui.hbox(this);
-        bar.setBackground(Ui.fill(this, Ui.ov(0x14), 6));
-        boolean animate = Motion.enabled(this);
+        final int sr = dp(7);
+        LinearLayout bar = new LinearLayout(this);
+        bar.setOrientation(LinearLayout.HORIZONTAL);
+        bar.setOutlineProvider(new ViewOutlineProvider() {
+            @Override public void getOutline(View view, Outline o) {
+                o.setRoundRect(0, 0, view.getWidth(), view.getHeight(), sr);
+            }
+        });
+        bar.setClipToOutline(true);
+        boolean anim = animate && Motion.enabled(this);
         for (int i = 0; i < n; i++) {
-            View seg = new View(this);
-            seg.setBackground(Ui.fill(this, shareColor(i), 6));
+            View s = new View(this);
+            s.setBackgroundColor(SHARE_COLORS[i]);
             float w = Math.max(0.01f, vals[i] / (float) totalMs);
             LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, w);
-            if (i > 0) lp.setMarginStart(Ui.dp(this, 2));
-            bar.addView(seg, lp);
-            if (animate) {
-                seg.setPivotX(0f);
-                seg.setScaleX(0f);
-                seg.animate().scaleX(1f).setStartDelay(500 + i * 100L).setDuration(900)
+            if (i > 0) lp.setMarginStart(dp(2));
+            bar.addView(s, lp);
+            if (anim) {
+                s.setPivotX(0f);
+                s.setScaleX(0f);
+                s.animate().scaleX(1f).setStartDelay(400 + i * 80L).setDuration(1000)
                         .setInterpolator(Motion.IOS).start();
             }
         }
-        card.addView(bar, Ui.lpMargin(this, ViewGroup.LayoutParams.MATCH_PARENT, Ui.dp(this, 10), 12, 0));
+        LinearLayout.LayoutParams bl = Dz.mw(this, 14);
+        bl.height = dp(12);
+        bl.bottomMargin = dp(6);
+        card.addView(bar, bl);
 
         for (int i = 0; i < n; i++) {
-            LinearLayout r = Ui.hbox(this);
-            r.setPadding(0, Ui.dp(this, 12), 0, Ui.dp(this, 12));
-
-            View icon;
-            if (i < 3) {
-                icon = Ui.appIcon(this, pkgs[i] == null ? "" : pkgs[i], names[i], 44, 13);
-            } else {
-                FrameLayout fl = new FrameLayout(this);
-                fl.setBackground(Ui.fill(this, Ui.ov(0x1A), 13));
-                ImageView g = new ImageView(this);
-                g.setImageResource(R.drawable.ic_gamepad);
-                g.setColorFilter(Ui.MUTED);
-                fl.addView(g, new FrameLayout.LayoutParams(Ui.dp(this, 22), Ui.dp(this, 22), Gravity.CENTER));
-                icon = fl;
-            }
-            r.addView(icon, Ui.lp(Ui.dp(this, 44), Ui.dp(this, 44)));
-
-            LinearLayout mid = Ui.vbox(this);
-            mid.setPadding(Ui.dp(this, 12), 0, Ui.dp(this, 8), 0);
-            TextView nm = Ui.tv(this, names[i], 14.5f, Ui.TEXT, true);
+            LinearLayout r = new LinearLayout(this);
+            r.setOrientation(LinearLayout.HORIZONTAL);
+            r.setGravity(Gravity.CENTER_VERTICAL);
+            r.setPadding(0, dp(10), 0, dp(10));
+            View dot = new View(this);
+            dot.setBackground(Dz.solid(this, SHARE_COLORS[i], 3));
+            r.addView(dot, new LinearLayout.LayoutParams(dp(10), dp(10)));
+            TextView nm = Dz.t(this, names[i], 14, Dz.ink(), 600);
             nm.setSingleLine(true);
-            nm.setEllipsize(android.text.TextUtils.TruncateAt.END);
-            mid.addView(nm);
-            mid.addView(Ui.tv(this, cnts[i] + " sesi", 12, Ui.MUTED, false));
-            r.addView(mid, Ui.lp(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
-
-            LinearLayout right = Ui.vbox(this);
-            right.setGravity(Gravity.END);
-            TextView du = Ui.tv(this, SessionLog.dur(vals[i]), 14, Ui.TEXT, true);
-            du.setSingleLine(true);
-            right.addView(du);
-            int pct = Math.round(vals[i] * 100f / totalMs);
-            right.addView(Ui.tv(this, pct + "%", 12, i == 3 ? Ui.MUTED : SHARE_TEXT[i], true));
-            r.addView(right);
-            card.addView(r, Ui.lp(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
-
-            if (i < n - 1) {
-                View line = new View(this);
-                line.setBackgroundColor(Ui.ov(0x1A));
-                card.addView(line, Ui.lp(ViewGroup.LayoutParams.MATCH_PARENT, Math.max(1, Ui.dp(this, 0.5f))));
-            }
+            nm.setEllipsize(TextUtils.TruncateAt.END);
+            LinearLayout.LayoutParams nl = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+            nl.setMarginStart(dp(10));
+            r.addView(nm, nl);
+            TextView cn = Dz.t(this, cnts[i] + " sesi", 12.5f, Dz.mut(), 500);
+            cn.setSingleLine(true);
+            LinearLayout.LayoutParams cl = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT,
+                    ViewGroup.LayoutParams.WRAP_CONTENT);
+            cl.setMarginStart(dp(10));
+            r.addView(cn, cl);
+            TextView pc = Dz.t(this, Math.round(vals[i] * 100f / totalMs) + "%", 14, Dz.ink(), 700);
+            pc.setGravity(Gravity.END);
+            pc.setSingleLine(true);
+            LinearLayout.LayoutParams pl = new LinearLayout.LayoutParams(dp(38), ViewGroup.LayoutParams.WRAP_CONTENT);
+            pl.setMarginStart(dp(10));
+            r.addView(pc, pl);
+            if (i > 0) card.addView(Dz.divider(this, 0), Dz.dividerLp(this, 0));
+            card.addView(r, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,
+                    ViewGroup.LayoutParams.WRAP_CONTENT));
         }
         return card;
     }
 
     // ---------------------------------------------------------------- daftar sesi
 
-    private View sessionsBlock(List<SessionLog.Entry> list) {
-        LinearLayout block = Ui.vbox(this);
-        LinearLayout head = Ui.hbox(this);
-        head.addView(Ui.tv(this, "Sesi", 22, Ui.TEXT, true), Ui.lp(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
-        head.addView(Ui.tv(this, "Terbaru di atas", 13, Ui.BLUE, true));
-        block.addView(head);
+    private void addSessions(List<SessionLog.Entry> list) {
+        LinearLayout head = Dz.sectionRow(this, "Sesi", "Terbaru di atas");
+        ((TextView) head.getChildAt(1)).setTextColor(Dz.PRI);
+        ((TextView) head.getChildAt(1)).setTypeface(Dz.tf(700));
+        ((LinearLayout.LayoutParams) head.getLayoutParams()).topMargin = dp(24);
+        host.addView(head);
+
         if (list.isEmpty()) {
-            TextView t = Ui.tv(this, "Tidak ada sesi dalam " + days + " hari terakhir.", 13, Ui.MUTED, false);
-            block.addView(t, Ui.lpMargin(this, ViewGroup.LayoutParams.WRAP_CONTENT,
-                    ViewGroup.LayoutParams.WRAP_CONTENT, 6, 0));
-            return block;
+            TextView t = Dz.t(this, "Tidak ada sesi dalam " + days + " hari terakhir.", 13, Dz.mut(), 400);
+            LinearLayout.LayoutParams lp = Dz.mw(this, 0);
+            lp.setMarginStart(dp(6));
+            host.addView(t, lp);
+            return;
         }
         long today = SessionLog.dayIndex(System.currentTimeMillis());
         int limit = showAll ? list.size() : Math.min(SHOW_FIRST, list.size());
         long lastDay = Long.MIN_VALUE;
+        LinearLayout group = null;
         for (int i = 0; i < limit; i++) {
             SessionLog.Entry e = list.get(i);
             long d = SessionLog.dayIndex(e.id);
             if (d != lastDay) {
                 lastDay = d;
-                TextView dh = Ui.tv(this, dayName(d, today, e.id), 11, Ui.MUTED, true);
-                dh.setLetterSpacing(0.1f);
-                block.addView(dh, Ui.lpMargin(this, ViewGroup.LayoutParams.WRAP_CONTENT,
-                        ViewGroup.LayoutParams.WRAP_CONTENT, 14, 4));
+                TextView dh = capt(dayHead(d, today, e.id), Dz.mut());
+                LinearLayout.LayoutParams dl = Dz.mw(this, 14);
+                dl.setMarginStart(dp(6));
+                dl.bottomMargin = dp(8);
+                host.addView(dh, dl);
+                group = Dz.cardBox(this);
+                group.setClipToOutline(true);
+                host.addView(group, Dz.mw(this, 0));
+            } else if (group != null) {
+                group.addView(Dz.divider(this, 66), Dz.dividerLp(this, 66));
             }
-            block.addView(sessionRow(e, i < SHOW_FIRST ? 500 + i * 70L : -1), Ui.lpMargin(this,
-                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, 8, 0));
+            if (group != null) group.addView(sessionRow(e));
         }
         if (!showAll && list.size() > limit) {
-            TextView more = Ui.tv(this, "Lihat semua (" + list.size() + ")", 15, Ui.BLUE, true);
+            TextView more = Dz.t(this, "Lihat semua (" + list.size() + ")", 14.5f, Dz.PRI, 700);
             more.setGravity(Gravity.CENTER);
+            more.setBackground(Dz.card(this, 18));
             more.setClickable(true);
             more.setOnClickListener(v -> {
                 showAll = true;
+                animate = false;
                 build();
             });
             Motion.press(more);
-            block.addView(more, Ui.lpMargin(this, ViewGroup.LayoutParams.MATCH_PARENT, Ui.dp(this, 48), 8, 0));
+            LinearLayout.LayoutParams ml = Dz.mw(this, 12);
+            ml.height = dp(48);
+            host.addView(more, ml);
         }
-        return block;
     }
 
-    private static String dayName(long d, long today, long ms) {
+    private static String dayHead(long d, long today, long ms) {
         if (d == today) return "HARI INI";
         if (d == today - 1) return "KEMARIN";
-        String s = SessionLog.dateLong(ms);          // "Minggu, 29 Nov 2026"
-        int comma = s.indexOf(',');
-        String day = comma > 0 ? s.substring(0, comma) : s;
-        if (d > today - 7) return day.toUpperCase(java.util.Locale.ROOT);
-        return s.toUpperCase(java.util.Locale.ROOT);
+        Calendar c = Calendar.getInstance();
+        c.setTimeInMillis(ms);
+        return (SessionLog.DAY_LONG[c.get(Calendar.DAY_OF_WEEK) - 1] + ", " + c.get(Calendar.DAY_OF_MONTH) + " "
+                + SessionLog.MONTH[c.get(Calendar.MONTH)]).toUpperCase(Locale.ROOT);
     }
 
-    /** Seri kecil untuk garis di baris sesi: ping dulu, lalu fps, suhu, CPU. Kosong bila tidak ada. */
-    private static int[] sparkSeries(SessionLog.Entry e) {
-        if (SessionLog.count(e.ping) >= 2) return e.ping;
-        if (SessionLog.count(e.fps) >= 2) return e.fps;
-        if (SessionLog.count(e.temp10) >= 2) return e.temp10;
-        if (SessionLog.count(e.cpu) >= 2) return e.cpu;
-        return new int[0];
-    }
-
-    private View sessionRow(final SessionLog.Entry e, long sparkDelay) {
-        LinearLayout row = Ui.hbox(this);
-        row.setBackground(Ui.glass(this, 22));
-        row.setPadding(Ui.dp(this, 14), Ui.dp(this, 13), Ui.dp(this, 14), Ui.dp(this, 13));
+    private View sessionRow(final SessionLog.Entry e) {
+        LinearLayout row = new LinearLayout(this);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        row.setPadding(dp(14), dp(12), dp(14), dp(12));
         row.setClickable(true);
         row.setOnClickListener(v -> {
             Intent i = new Intent(this, SessionDetailActivity.class);
@@ -809,68 +813,70 @@ public class CatatanActivity extends Activity {
         });
         Motion.press(row);
 
-        View icon = Ui.appIcon(this, e.pkg, e.label, 48, 14);
-        row.addView(icon, Ui.lp(Ui.dp(this, 48), Ui.dp(this, 48)));
+        View icon = Ui.appIcon(this, e.pkg, e.label, 42, 13);
+        row.addView(icon, new LinearLayout.LayoutParams(dp(42), dp(42)));
 
-        int ping = SessionLog.avg(e.ping);
-        int tier = ping <= 70 ? Ui.GREEN : (ping <= 130 ? Ui.ORANGE : Ui.RED);
-
-        LinearLayout mid = Ui.vbox(this);
-        mid.setPadding(Ui.dp(this, 12), 0, Ui.dp(this, 8), 0);
-        TextView nm = Ui.tv(this, e.label.isEmpty() ? "Game" : e.label, 14.5f, Ui.TEXT, true);
+        LinearLayout mid = new LinearLayout(this);
+        mid.setOrientation(LinearLayout.VERTICAL);
+        TextView nm = Dz.t(this, e.label.isEmpty() ? "Game" : e.label, 14.5f, Dz.ink(), 600);
         nm.setSingleLine(true);
-        nm.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        nm.setEllipsize(TextUtils.TruncateAt.END);
         mid.addView(nm);
-        TextView tm = Ui.tv(this, SessionLog.clock(e.id) + " – " + SessionLog.clock(e.endMs()), 12, Ui.MUTED, false);
+        TextView tm = Dz.t(this, SessionLog.clock(e.id) + " – " + SessionLog.clock(e.endMs()), 12, Dz.mut(), 400);
         tm.setSingleLine(true);
-        mid.addView(tm);
-        int[] series = sparkSeries(e);
-        if (series.length > 0) {
-            MiniSpark sp = new MiniSpark(this);
-            sp.setSeries(series, ping >= 0 ? tier : Ui.BLUE);
-            if (sp.hasData()) {
-                mid.addView(sp, Ui.lpMargin(this, Ui.dp(this, 104), Ui.dp(this, 20), 4, 0));
-                if (sparkDelay >= 0) sp.animateIn(sparkDelay);
-            }
-        }
-        row.addView(mid, Ui.lp(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        mid.addView(tm, Dz.mw(this, 2));
+        LinearLayout.LayoutParams ml = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+        ml.setMarginStart(dp(12));
+        row.addView(mid, ml);
 
-        LinearLayout right = Ui.vbox(this);
+        LinearLayout right = new LinearLayout(this);
+        right.setOrientation(LinearLayout.VERTICAL);
         right.setGravity(Gravity.END);
-        TextView du = Ui.tv(this, SessionLog.dur(e.durMs), 15, Ui.TEXT, true);
+        TextView du = Dz.t(this, SessionLog.dur(e.durMs), 14, Dz.ink(), 700);
         du.setSingleLine(true);
         right.addView(du);
+        int ping = SessionLog.avg(e.ping);
         if (ping >= 0) {
-            TextView pb = Ui.tv(this, ping + " ms", 12, tier, true);
-            pb.setPadding(Ui.dp(this, 9), Ui.dp(this, 4), Ui.dp(this, 9), Ui.dp(this, 4));
-            pb.setBackground(Ui.fill(this, (tier & 0x00FFFFFF) | 0x29000000, 100));
-            right.addView(pb, Ui.lpMargin(this, ViewGroup.LayoutParams.WRAP_CONTENT,
-                    ViewGroup.LayoutParams.WRAP_CONTENT, 5, 0));
+            TextView pb = Dz.t(this, ping + " ms", 11, Dz.mut(), 500);
+            pb.setSingleLine(true);
+            right.addView(pb, Dz.wrap(this, 2, 0));
         }
-        row.addView(right);
+        LinearLayout.LayoutParams rl = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT);
+        rl.setMarginStart(dp(8));
+        row.addView(right, rl);
+
+        ImageView ch = new ImageView(this);
+        ch.setImageResource(R.drawable.dz_chev);
+        ch.setColorFilter(Dz.mut());
+        LinearLayout.LayoutParams cl = new LinearLayout.LayoutParams(dp(16), dp(16));
+        cl.setMarginStart(dp(12));
+        row.addView(ch, cl);
         return row;
     }
 
     // ---------------------------------------------------------------- hapus
 
     private void confirmDeleteOne(final SessionLog.Entry e) {
-        new AlertDialog.Builder(this)
-                .setTitle("Hapus catatan ini?")
-                .setMessage((e.label.isEmpty() ? "Game" : e.label) + ", " + SessionLog.dateLong(e.id)
-                        + " pukul " + SessionLog.clock(e.id) + ". Tidak bisa dikembalikan.")
-                .setNegativeButton("Batal", null)
-                .setPositiveButton("Hapus", (d, w) -> runDelete(e.id, false))
-                .show();
+        DzSheet.confirm(this, R.drawable.dz_trash, Dz.BAD, "Hapus catatan ini?",
+                (e.label.isEmpty() ? "Game" : e.label) + ", " + SessionLog.dateLong(e.id)
+                        + " pukul " + SessionLog.clock(e.id) + ". Tidak bisa dikembalikan.",
+                "Hapus", "Batal", true, new DzSheet.Yes() {
+                    @Override public void run() {
+                        runDelete(e.id, false);
+                    }
+                });
     }
 
     private void confirmDeleteAll() {
-        new AlertDialog.Builder(this)
-                .setTitle("Hapus semua catatan?")
-                .setMessage("Semua riwayat bermain (" + all.size() + " sesi) dihapus dari HP dan tidak bisa "
-                        + "dikembalikan. Gambar yang sudah disimpan ke Galeri tidak ikut terhapus.")
-                .setNegativeButton("Batal", null)
-                .setPositiveButton("Hapus semua", (d, w) -> runDelete(0L, true))
-                .show();
+        DzSheet.confirm(this, R.drawable.dz_trash, Dz.BAD, "Hapus semua catatan?",
+                "Semua riwayat bermain (" + all.size() + " sesi) dihapus dari HP dan tidak bisa "
+                        + "dikembalikan. Gambar yang sudah disimpan ke Galeri tidak ikut terhapus.",
+                "Hapus semua", "Batal", true, new DzSheet.Yes() {
+                    @Override public void run() {
+                        runDelete(0L, true);
+                    }
+                });
     }
 
     private void runDelete(final long id, final boolean everything) {
@@ -881,7 +887,9 @@ public class CatatanActivity extends Activity {
                 else SessionLog.delete(app, id);
                 runOnUiThread(new Runnable() {
                     @Override public void run() {
-                        if (!isFinishing() && !isDestroyed()) reload();
+                        if (isFinishing() || isDestroyed()) return;
+                        Dz.toast(CatatanActivity.this, "Catatan dihapus", 1);
+                        reload();
                     }
                 });
             }

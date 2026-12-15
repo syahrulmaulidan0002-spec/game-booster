@@ -4,6 +4,7 @@ import android.animation.ValueAnimator;
 import android.app.Activity;
 import android.content.Context;
 import android.content.Intent;
+import android.content.SharedPreferences;
 import android.graphics.Canvas;
 import android.graphics.LinearGradient;
 import android.graphics.Paint;
@@ -59,9 +60,30 @@ public class SplashActivity extends Activity {
     private void go() {
         if (left) return;
         left = true;
-        startActivity(new Intent(this, MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_NO_ANIMATION));
+        Class<?> next = onboarded() ? MainActivity.class : OnboardActivity.class;
+        startActivity(new Intent(this, next).addFlags(Intent.FLAG_ACTIVITY_NO_ANIMATION));
         overridePendingTransition(0, 0);
         finish();
+    }
+
+    /**
+     * Pemasangan hanya untuk pemakai baru. Pengguna lama (Prefs sudah berisi data apa pun selain penanda ini,
+     * mis. game terpilih atau setelan) dianggap sudah selesai: penandanya ditulis sekali di sini.
+     */
+    private boolean onboarded() {
+        try {
+            SharedPreferences p = Prefs.get(this);
+            if (p.getBoolean(OnboardActivity.KEY_ONBOARDED, false)) return true;
+            for (String k : p.getAll().keySet()) {
+                if (!OnboardActivity.KEY_ONBOARDED.equals(k)) {
+                    p.edit().putBoolean(OnboardActivity.KEY_ONBOARDED, true).apply();
+                    return true;
+                }
+            }
+            return false;
+        } catch (Throwable e) {
+            return true;
+        }
     }
 
     @Override

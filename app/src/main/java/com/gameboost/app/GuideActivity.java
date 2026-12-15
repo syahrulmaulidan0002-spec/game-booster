@@ -1,12 +1,10 @@
 package com.gameboost.app;
 
 import android.app.Activity;
+import android.content.Context;
 import android.content.Intent;
-import android.content.res.ColorStateList;
-import android.graphics.Insets;
-import android.graphics.Typeface;
+import android.graphics.drawable.GradientDrawable;
 import android.net.Uri;
-import android.os.Build;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
@@ -14,20 +12,17 @@ import android.provider.Settings;
 import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
-import android.view.WindowInsets;
 import android.widget.FrameLayout;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.TextView;
-import android.widget.Toast;
 
-import java.util.ArrayList;
-import java.util.List;
 import java.util.concurrent.atomic.AtomicBoolean;
 
 /**
- * Panduan Shizuku berupa daftar status yang dipantau terus-menerus:
- * hijau = sudah beres, merah = belum (disertai petunjuk singkat dan tombol).
+ * Panduan Shizuku (halaman dalam): enam langkah bernomor yang dipantau terus-menerus (tiap detik).
+ * Langkah beres bertanda centang hijau, langkah berikutnya bernomor biru dengan tombol aksinya,
+ * sisanya redup. Ringkasan di atas: segitiga kuning bila belum siap, centang hijau bila siap.
  */
 public class GuideActivity extends Activity {
 
@@ -35,40 +30,42 @@ public class GuideActivity extends Activity {
 
     private static final int REQ_SHIZUKU = 100;
     private static final int POLL_MS = 1000;
+    private static final int LOCK_RING = 0xFFB7C3D8;
 
-    private static final class Row {
-        final String title, hintRed, hintGreen, action;
+    private static final class Step {
+        final String title, desc, okDesc, action;
         final Runnable run;
         final Check check;
-        final Check visible;       // null = selalu tampil
-        final boolean required;    // ikut menentukan status "siap"
-        View root, divider, dot;
-        ImageView icon;
-        TextView hint, btn;
+        LinearLayout root;
+        View divider;
+        FrameLayout circle;
+        TextView num, tTitle, tDesc, btn;
+        ImageView chk;
+        LinearLayout tx;
         boolean ok;
+        int state = -1;     // 0 = berikutnya, 1 = terkunci (menunggu), 2 = beres
+        int btnStyle = -1;  // 0 = utama, 1 = ghost
 
-        Row(String title, String hintRed, String hintGreen, String action, Runnable run,
-            Check check, Check visible, boolean required) {
+        Step(String title, String desc, String okDesc, String action, Runnable run, Check check) {
             this.title = title;
-            this.hintRed = hintRed;
-            this.hintGreen = hintGreen;
+            this.desc = desc;
+            this.okDesc = okDesc;
             this.action = action;
             this.run = run;
             this.check = check;
-            this.visible = visible;
-            this.required = required;
         }
     }
 
-    private final List<Row> rows = new ArrayList<>();
+    private final Step[] steps = new Step[6];
     private final Handler handler = new Handler(Looper.getMainLooper());
     private final AtomicBoolean testBusy = new AtomicBoolean(false);
     private volatile boolean testOk = false;
     private int ticks = 0;
+    private boolean createdDark;
+    private boolean firstPaint = true;
 
-    private View sumDot;
-    private ImageView sumIcon;
-    private TextView sumTitle, sumSub;
+    private LinearLayout sumCard;
+    private String sumKey = "";
 
     private final Runnable poll = new Runnable() {
         @Override public void run() {
@@ -78,53 +75,40 @@ public class GuideActivity extends Activity {
         }
     };
 
+    private int dp(float v) {
+        return Ui.dp(this, v);
+    }
+
+    // ---------------------------------------------------------------- siklus hidup
+
     @Override
-    protected void attachBaseContext(android.content.Context base) {
+    protected void attachBaseContext(Context base) {
         super.attachBaseContext(Tone.wrap(base));
     }
 
     @Override
-    protected void onCreate(Bundle savedInstanceState) {
-        super.onCreate(savedInstanceState);
-        setContentView(R.layout.activity_guide);
-
-        if (Build.VERSION.SDK_INT >= 35) {
-            findViewById(R.id.rootGuide).setOnApplyWindowInsetsListener((v, insets) -> {
-                Insets i = insets.getInsets(WindowInsets.Type.systemBars()
-                        | WindowInsets.Type.displayCutout());
-                v.setPadding(i.left, i.top, i.right, i.bottom);
-                return WindowInsets.CONSUMED;
-            });
-        }
-
-        findViewById(R.id.gBack).setOnClickListener(v -> finish());
-        sumDot = findViewById(R.id.gSumDot);
-        sumIcon = findViewById(R.id.gSumIcon);
-        sumTitle = findViewById(R.id.gSumTitle);
-        sumSub = findViewById(R.id.gSumSub);
-
-        defineRows();
-        LinearLayout box = findViewById(R.id.gRows);
-        for (Row r : rows) {
-            buildRow(box, r);
-        }
+    protected void onCreate(Bundle s) {
+        super.onCreate(s);
+        createdDark = Tone.dark;
+        Dz.Page pg = Dz.page(this, -1);
+        build(pg.content);
+        pg.root.addView(SetelanKit.tabBarSet(this));
+        setContentView(pg.root);
         refresh();
-        Motion.pressAll(findViewById(R.id.gBack));
-        Motion.stagger(box, 40);
-    }
-
-
-    @Override
-    public void finish() {
-        super.finish();
-        overridePendingTransition(R.anim.pop_in, R.anim.pop_out);
+        firstPaint = false;
+        Motion.stagger(pg.content, 0);
     }
 
     @Override
     protected void onResume() {
         super.onResume();
         Tone.sync(this);
+        if (Tone.wantDark(getApplicationContext()) != createdDark) {
+            recreate();
+            return;
+        }
         ticks = 0;
+        handler.removeCallbacks(poll);
         handler.post(poll);
     }
 
@@ -134,116 +118,153 @@ public class GuideActivity extends Activity {
         super.onPause();
     }
 
-    // ---------------------------------------------------------------- daftar status
-
-    private void defineRows() {
-        rows.add(new Row("Shizuku terpasang", "Pasang dari Play Store.", "Terpasang",
-                "Pasang", this::openPlayStore, () -> ShizukuHelper.installed(this), null, true));
-
-        rows.add(new Row("Opsi pengembang", "Ketuk \"Nomor build\" 7 kali.\nHyperOS: \"Versi OS\" 7 kali.",
-                "Aktif", "Buka", () -> open(new Intent(Settings.ACTION_DEVICE_INFO_SETTINGS)),
-                () -> Settings.Global.getInt(getContentResolver(),
-                        Settings.Global.DEVELOPMENT_SETTINGS_ENABLED, 0) == 1,
-                () -> !ShizukuHelper.running(), false));
-
-        rows.add(new Row("Debugging nirkabel", "Nyalakan di Opsi pengembang. Wi-Fi harus tersambung.",
-                "Aktif", "Buka", () -> open(new Intent(Settings.ACTION_APPLICATION_DEVELOPMENT_SETTINGS)),
-                () -> Settings.Global.getInt(getContentResolver(), "adb_wifi_enabled", 0) == 1,
-                () -> !ShizukuHelper.running(), false));
-
-        rows.add(new Row("Shizuku menyala",
-                "Buka Shizuku, lalu:\n• Tanpa root: Pairing → Start\n• Root: Start (root)",
-                "Menyala", "Buka Shizuku", this::openShizuku, ShizukuHelper::running, null, true));
-
-        rows.add(new Row("Izin GameBoost", "Ketuk Beri izin, pilih \"Izinkan selalu\".",
-                "Diizinkan", "Beri izin", () -> {
-                    if (!ShizukuHelper.running()) {
-                        toast("Nyalakan Shizuku dulu");
-                    } else {
-                        ShizukuHelper.requestPermission(REQ_SHIZUKU);
-                    }
-                }, ShizukuHelper::granted, null, true));
-
-        rows.add(new Row("Mode root (opsional)", "Tanpa root. Tetap bisa membekukan lewat ADB.",
-                "Root aktif", null, null, () -> ShizukuHelper.running() && ShizukuHelper.isRoot(),
-                null, false));
-
-        rows.add(new Row("Bisa membekukan aplikasi", "Perintah belum bisa dijalankan.",
-                "Perintah berhasil dijalankan", null, null, () -> testOk, null, true));
+    @Override
+    public void finish() {
+        super.finish();
+        overridePendingTransition(R.anim.pop_in, R.anim.pop_out);
     }
 
-    private void buildRow(LinearLayout parent, Row r) {
-        LinearLayout wrap = new LinearLayout(this);
-        wrap.setOrientation(LinearLayout.VERTICAL);
+    // ---------------------------------------------------------------- susunan
 
-        View div = new View(this);
-        LinearLayout.LayoutParams dlp = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, Math.max(1, dp(1) / 2));
-        dlp.setMarginStart(dp(58));
-        div.setLayoutParams(dlp);
-        div.setBackgroundColor(SysInfo.color(this, R.color.stroke));
-        div.setVisibility(parent.getChildCount() == 0 ? View.GONE : View.VISIBLE);
-        wrap.addView(div);
-        r.divider = div;
+    private void define() {
+        steps[0] = new Step("Shizuku terpasang", "Pasang dari Play Store.", null, "Pasang",
+                new Runnable() { @Override public void run() { openPlayStore(); } },
+                new Check() { @Override public boolean ok() { return ShizukuHelper.installed(GuideActivity.this); } });
 
-        LinearLayout line = new LinearLayout(this);
-        line.setOrientation(LinearLayout.HORIZONTAL);
-        line.setGravity(Gravity.CENTER_VERTICAL);
-        line.setPadding(dp(16), dp(12), dp(14), dp(12));
+        steps[1] = new Step("Opsi pengembang", "Ketuk \"Nomor build\" 7 kali.\nHyperOS: \"Versi OS\" 7 kali.", null,
+                "Buka", new Runnable() {
+                    @Override public void run() { open(new Intent(Settings.ACTION_DEVICE_INFO_SETTINGS)); }
+                },
+                new Check() {
+                    @Override public boolean ok() {
+                        return ShizukuHelper.running() || Settings.Global.getInt(getContentResolver(),
+                                Settings.Global.DEVELOPMENT_SETTINGS_ENABLED, 0) == 1;
+                    }
+                });
 
-        FrameLayout dot = new FrameLayout(this);
-        dot.setLayoutParams(new LinearLayout.LayoutParams(dp(28), dp(28)));
-        dot.setBackgroundResource(R.drawable.dot_step);
-        ImageView ic = new ImageView(this);
-        FrameLayout.LayoutParams ilp = new FrameLayout.LayoutParams(dp(16), dp(16), Gravity.CENTER);
-        ic.setLayoutParams(ilp);
-        ic.setColorFilter(0xFFFFFFFF);
-        ic.setContentDescription(null);
-        dot.addView(ic);
-        line.addView(dot);
-        r.dot = dot;
-        r.icon = ic;
+        steps[2] = new Step("Debugging nirkabel", "Nyalakan di Opsi pengembang. Wi-Fi harus tersambung.", null,
+                "Buka", new Runnable() {
+                    @Override public void run() { open(new Intent(Settings.ACTION_APPLICATION_DEVELOPMENT_SETTINGS)); }
+                },
+                new Check() {
+                    @Override public boolean ok() {
+                        return ShizukuHelper.running()
+                                || Settings.Global.getInt(getContentResolver(), "adb_wifi_enabled", 0) == 1;
+                    }
+                });
 
-        LinearLayout texts = new LinearLayout(this);
-        texts.setOrientation(LinearLayout.VERTICAL);
-        LinearLayout.LayoutParams tlp = new LinearLayout.LayoutParams(0,
-                ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
-        tlp.setMarginStart(dp(14));
-        tlp.setMarginEnd(dp(8));
-        texts.setLayoutParams(tlp);
+        steps[3] = new Step("Shizuku menyala",
+                "Buka Shizuku, lalu:\n• Tanpa root: Pairing → Start\n• Root: Start (root)", null,
+                "Buka Shizuku", new Runnable() { @Override public void run() { openShizuku(); } },
+                new Check() { @Override public boolean ok() { return ShizukuHelper.running(); } });
 
-        TextView title = new TextView(this);
-        title.setText(r.title);
-        title.setTextColor(SysInfo.color(this, R.color.text));
-        title.setTextSize(16f);
-        texts.addView(title);
+        steps[4] = new Step("Izin GameBoost", "Ketuk Beri izin, pilih \"Izinkan selalu\".", null, "Beri izin",
+                new Runnable() {
+                    @Override public void run() {
+                        if (!ShizukuHelper.running()) {
+                            Dz.toast(GuideActivity.this, "Nyalakan Shizuku dulu", 2);
+                        } else {
+                            ShizukuHelper.requestPermission(REQ_SHIZUKU);
+                        }
+                    }
+                },
+                new Check() { @Override public boolean ok() { return ShizukuHelper.granted(); } });
 
-        TextView hint = new TextView(this);
-        hint.setTextColor(SysInfo.color(this, R.color.muted));
-        hint.setTextSize(13f);
-        hint.setPadding(0, dp(2), 0, 0);
-        texts.addView(hint);
-        r.hint = hint;
-        line.addView(texts);
+        steps[5] = new Step("Bisa membekukan aplikasi", "Perintah belum bisa dijalankan.",
+                "Perintah berhasil dijalankan", "Tes",
+                new Runnable() {
+                    @Override public void run() {
+                        if (!ShizukuHelper.granted()) {
+                            Dz.toast(GuideActivity.this, "Beri izin GameBoost di langkah 5 dulu", 2);
+                        } else {
+                            ticks = 0;
+                            runTestIfNeeded();
+                            Dz.toast(GuideActivity.this, "Menguji perintah...", 0);
+                        }
+                    }
+                },
+                new Check() { @Override public boolean ok() { return testOk; } });
+    }
 
-        if (r.action != null) {
-            TextView btn = new TextView(this);
-            btn.setText(r.action);
-            btn.setTextColor(SysInfo.color(this, R.color.accent));
-            btn.setTextSize(14f);
-            btn.setTypeface(Typeface.DEFAULT_BOLD);
-            btn.setGravity(Gravity.CENTER);
-            btn.setPadding(dp(14), dp(8), dp(14), dp(8));
-            btn.setBackgroundResource(R.drawable.bg_btn_tint_blue);
-            btn.setClickable(true);
-            btn.setOnClickListener(v -> r.run.run());
-            line.addView(btn);
-            r.btn = btn;
+    private void build(LinearLayout c) {
+        c.addView(Dz.backHeader(this, "Panduan Shizuku", "Supaya aplikasi latar bisa dibekukan", null));
+
+        sumCard = SetelanKit.plainCard(this);
+        c.addView(sumCard, Dz.mw(this, 0));
+
+        define();
+        LinearLayout card = SetelanKit.card(this);
+        for (int i = 0; i < steps.length; i++) buildStep(card, steps[i], i);
+        c.addView(card, Dz.mw(this, 12));
+
+        TextView note = Dz.t(this, "Tanpa root. Shizuku dijalankan lewat debugging nirkabel, jadi Wi-Fi harus "
+                + "tersambung saat menyalakannya.", 11.5f, Dz.mut(), 400);
+        note.setLineSpacing(0f, 1.38f);
+        LinearLayout.LayoutParams nl = Dz.mw(this, 14);
+        nl.setMargins(dp(6), dp(14), dp(6), 0);
+        c.addView(note, nl);
+    }
+
+    private void buildStep(LinearLayout card, final Step s, int index) {
+        LinearLayout row = new LinearLayout(this);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        row.setPadding(dp(16), dp(14), dp(16), dp(14));
+
+        // lingkaran bernomor / centang
+        FrameLayout circle = new FrameLayout(this);
+        TextView num = Dz.t(this, String.valueOf(index + 1), 12, Dz.mut(), 700);
+        num.setGravity(Gravity.CENTER);
+        circle.addView(num, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.MATCH_PARENT));
+        ImageView chk = new ImageView(this);
+        chk.setImageResource(R.drawable.dz_check);
+        chk.setColorFilter(0xFFFFFFFF);
+        chk.setVisibility(View.GONE);
+        circle.addView(chk, new FrameLayout.LayoutParams(dp(14), dp(14), Gravity.CENTER));
+        LinearLayout.LayoutParams cl = new LinearLayout.LayoutParams(dp(26), dp(26));
+        cl.gravity = Gravity.TOP;
+        cl.topMargin = dp(1);
+        cl.setMarginEnd(dp(12));
+        row.addView(circle, cl);
+
+        LinearLayout tx = new LinearLayout(this);
+        tx.setOrientation(LinearLayout.VERTICAL);
+        TextView title = Dz.t(this, s.title, 14.5f, Dz.ink(), 600);
+        tx.addView(title);
+        TextView desc = Dz.t(this, s.desc, 12.5f, Dz.mut(), 400);
+        desc.setLineSpacing(0f, 1.3f);
+        desc.setPadding(0, dp(3), 0, 0);
+        tx.addView(desc);
+        row.addView(tx, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+
+        if (s.action != null) {
+            TextView b = SetelanKit.pill(this, s.action, false);
+            b.setOnClickListener(new View.OnClickListener() {
+                @Override public void onClick(View v) { s.run.run(); }
+            });
+            LinearLayout.LayoutParams bl = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT,
+                    ViewGroup.LayoutParams.WRAP_CONTENT);
+            bl.setMarginStart(dp(12));
+            bl.gravity = Gravity.CENTER_VERTICAL;
+            row.addView(b, bl);
+            s.btn = b;
+            b.setVisibility(View.GONE);
         }
 
-        wrap.addView(line);
-        parent.addView(wrap);
-        r.root = wrap;
+        s.root = row;
+        s.circle = circle;
+        s.num = num;
+        s.chk = chk;
+        s.tTitle = title;
+        s.tDesc = desc;
+        s.tx = tx;
+        if (card.getChildCount() > 0) {
+            s.divider = Dz.divider(this, 0);
+            card.addView(s.divider, Dz.dividerLp(this, 0));
+        }
+        card.addView(row, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT));
     }
 
     // ---------------------------------------------------------------- pemantauan
@@ -274,37 +295,76 @@ public class GuideActivity extends Activity {
         }).start();
     }
 
+    /** Baca ulang semua status nyata lalu perbarui langkah dan ringkasan (hanya yang berubah). */
     private void refresh() {
-        boolean first = true;
-        Row firstBadRequired = null;
-        for (Row r : rows) {
-            boolean show = r.visible == null || r.visible.ok();
-            r.root.setVisibility(show ? View.VISIBLE : View.GONE);
-            if (!show) continue;
-            r.divider.setVisibility(first ? View.GONE : View.VISIBLE);
-            first = false;
-
-            r.ok = r.check.ok();
-            r.dot.setBackgroundTintList(ColorStateList.valueOf(
-                    SysInfo.color(this, r.ok ? R.color.ok : R.color.danger)));
-            r.icon.setImageResource(r.ok ? R.drawable.ic_check : R.drawable.ic_xmark);
-            r.hint.setText(r.ok ? r.hintGreen : r.hintRed);
-            r.hint.setTextColor(SysInfo.color(this, r.ok ? R.color.ok : R.color.muted));
-            if (r.btn != null) r.btn.setVisibility(r.ok ? View.GONE : View.VISIBLE);
-            if (r.required && !r.ok && firstBadRequired == null) firstBadRequired = r;
+        int cur = -1;
+        for (int i = 0; i < steps.length; i++) {
+            Step s = steps[i];
+            boolean ok;
+            try {
+                ok = s.check.ok();
+            } catch (Throwable t) {
+                ok = false;
+            }
+            s.ok = ok;
+            if (!ok && cur < 0) cur = i;
         }
+        for (int i = 0; i < steps.length; i++) paintStep(steps[i], i == cur);
 
-        if (firstBadRequired == null) {
-            sumDot.setBackgroundTintList(ColorStateList.valueOf(SysInfo.color(this, R.color.ok)));
-            sumIcon.setImageResource(R.drawable.ic_check);
-            sumTitle.setText("Siap membekukan");
-            sumSub.setText(ShizukuHelper.isRoot() ? "Shizuku aktif • mode root"
-                    : "Shizuku aktif • tanpa root");
+        if (cur < 0) {
+            String sub = ShizukuHelper.isRoot() ? "Shizuku aktif · mode root" : "Shizuku aktif · tanpa root";
+            paintSummary(true, "Siap membekukan", sub);
         } else {
-            sumDot.setBackgroundTintList(ColorStateList.valueOf(SysInfo.color(this, R.color.danger)));
-            sumIcon.setImageResource(R.drawable.ic_xmark);
-            sumTitle.setText("Belum siap");
-            sumSub.setText("Selanjutnya: " + firstBadRequired.title);
+            paintSummary(false, "Belum siap", "Selanjutnya: " + steps[cur].title);
+        }
+    }
+
+    private void paintSummary(boolean ok, String title, String sub) {
+        String key = ok + "|" + title + "|" + sub;
+        if (key.equals(sumKey)) return;
+        sumKey = key;
+        SetelanKit.fillSummary(sumCard, ok, title, sub);
+    }
+
+    private void paintStep(Step s, boolean isCur) {
+        int state = s.ok ? 2 : (isCur ? 0 : 1);
+        if (state != s.state) {
+            boolean becameOk = state == 2 && s.state >= 0 && s.state != 2;
+            s.state = state;
+            GradientDrawable g = new GradientDrawable();
+            g.setShape(GradientDrawable.OVAL);
+            if (state == 2) {
+                g.setColor(Dz.OK);
+                g.setStroke(dp(2), Dz.OK);
+            } else {
+                g.setColor(0x00000000);
+                g.setStroke(dp(2), state == 0 ? Dz.PRI : LOCK_RING);
+            }
+            s.circle.setBackground(g);
+            s.chk.setVisibility(state == 2 ? View.VISIBLE : View.GONE);
+            s.num.setVisibility(state == 2 ? View.GONE : View.VISIBLE);
+            s.num.setTextColor(state == 0 ? Dz.PRI : Dz.mut());
+            float a = state == 1 ? 0.5f : 1f;
+            s.circle.setAlpha(a);
+            s.tx.setAlpha(a);
+            if (becameOk && !firstPaint && Motion.enabled(this)) {
+                s.circle.setScaleX(0.7f);
+                s.circle.setScaleY(0.7f);
+                s.circle.animate().scaleX(1f).scaleY(1f).setDuration(420).setInterpolator(Motion.SPRING).start();
+            }
+        }
+        String d = (s.ok && s.okDesc != null) ? s.okDesc : s.desc;
+        if (!d.contentEquals(s.tDesc.getText())) s.tDesc.setText(d);
+
+        if (s.btn != null) {
+            boolean show = !s.ok;
+            s.btn.setVisibility(show ? View.VISIBLE : View.GONE);
+            int style = state == 0 ? 0 : 1;
+            if (show && style != s.btnStyle) {
+                s.btnStyle = style;
+                s.btn.setBackground(Dz.solid(this, style == 0 ? Dz.PRI : Dz.chip(), 99));
+                s.btn.setTextColor(style == 0 ? 0xFFFFFFFF : Dz.chipInk());
+            }
         }
     }
 
@@ -323,7 +383,7 @@ public class GuideActivity extends Activity {
     private void openShizuku() {
         Intent i = getPackageManager().getLaunchIntentForPackage(ShizukuHelper.SHIZUKU_PKG);
         if (i == null) {
-            toast("Shizuku belum terpasang");
+            Dz.toast(this, "Shizuku belum terpasang", 2);
         } else {
             open(i);
         }
@@ -333,15 +393,7 @@ public class GuideActivity extends Activity {
         try {
             startActivity(i);
         } catch (Exception e) {
-            toast("Tidak bisa membuka halaman ini");
+            Dz.toast(this, "Tidak bisa membuka halaman ini", 2);
         }
-    }
-
-    private void toast(String msg) {
-        Toast.makeText(this, msg, Toast.LENGTH_LONG).show();
-    }
-
-    private int dp(int v) {
-        return Math.round(v * getResources().getDisplayMetrics().density);
     }
 }

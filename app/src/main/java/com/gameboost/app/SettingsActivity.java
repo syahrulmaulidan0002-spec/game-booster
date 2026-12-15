@@ -1,111 +1,414 @@
 package com.gameboost.app;
 
-import android.Manifest;
 import android.app.Activity;
+import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
 import android.content.res.ColorStateList;
 import android.graphics.Color;
-import android.graphics.Insets;
 import android.graphics.drawable.GradientDrawable;
-import android.os.Build;
 import android.os.Bundle;
-import android.provider.Settings;
 import android.os.Handler;
 import android.os.Looper;
 import android.view.Gravity;
 import android.view.LayoutInflater;
 import android.view.View;
+import android.view.ViewGroup;
 import android.widget.FrameLayout;
-import android.widget.SeekBar;
-import android.view.WindowInsets;
-import android.widget.CompoundButton;
-import android.widget.ImageView;
 import android.widget.LinearLayout;
-import android.widget.Switch;
+import android.widget.SeekBar;
 import android.widget.TextView;
-import android.widget.Toast;
 
-import java.util.ArrayList;
-import java.util.List;
-
-/** Halaman Pengaturan: izin yang dibutuhkan dan saklar mode game. */
+/**
+ * Tab Pengaturan: ringkasan dan daftar izin, tema, rekam layar, tampilan panel mengambang, setelan lanjutan,
+ * dan bantuan (panduan Shizuku, Autostart merek HP, Tentang).
+ */
 public class SettingsActivity extends Activity {
 
-    private static final int REQ_NOTIF = 21;
+    /** Beri true bila halaman perlu langsung menggulir ke bagian Izin saat dibuka. */
+    static final String EXTRA_SCROLL_PERM = "scrollPerm";
 
-    private interface Check { boolean ok(); }
-
-    private static final class Perm {
-        final Check check;          // null = tidak bisa dicek (hanya tombol "Buka")
-        final Runnable action;
-        TextView status;
-
-        Perm(Check check, Runnable action) {
-            this.check = check;
-            this.action = action;
-        }
-    }
-
-    private final List<Perm> perms = new ArrayList<>();
     private SharedPreferences prefs;
-
-    @Override
-    protected void attachBaseContext(android.content.Context base) {
-        super.attachBaseContext(Tone.wrap(base));
-    }
-
-    @Override
-    protected void onCreate(Bundle savedInstanceState) {
-        super.onCreate(savedInstanceState);
-        setContentView(R.layout.activity_settings);
-        buildThemeChooser();
-        addPerm((LinearLayout) findViewById(R.id.aboutList), "Tentang GameBoost", R.drawable.ic_sparkle, 0xFF0A84FF,
-                null, () -> {
-                    startActivity(new Intent(this, AboutActivity.class));
-                    overridePendingTransition(R.anim.push_in, R.anim.push_back);
-                });
-        prefs = Prefs.get(this);
-
-        if (Build.VERSION.SDK_INT >= 35) {
-            findViewById(R.id.rootSettings).setOnApplyWindowInsetsListener((v, insets) -> {
-                Insets i = insets.getInsets(WindowInsets.Type.systemBars()
-                        | WindowInsets.Type.displayCutout());
-                v.setPadding(i.left, i.top, i.right, i.bottom);
-                return WindowInsets.CONSUMED;
-            });
-        }
-
-        findViewById(R.id.btnBack).setVisibility(View.GONE);
-        ((LinearLayout) findViewById(R.id.rootSettings)).addView(Ui.tabBar(this, Ui.TAB_SET));
-        ((TextView) findViewById(R.id.tvVendorHint)).setText(
-                VendorHelper.hint() + "\n\nAbu-abu? Info Aplikasi > titik tiga > Izinkan setelan terbatas.");
-
-        buildPermRows((LinearLayout) findViewById(R.id.permList));
-        buildSwitchRows((LinearLayout) findViewById(R.id.switchList));
-        LinearLayout rec = findViewById(R.id.recSwitchList);
-        addSwitch(rec, "Izin rekam di awal", R.drawable.ic_record, 0xFF30D158, "rec_arm");
-        addSwitch(rec, "Rekam suara game", R.drawable.ic_sparkle, 0xFF0A84FF, RecordService.PREF_GAME);
-        addSwitch(rec, "Rekam suara mikrofon", R.drawable.ic_mic, 0xFFFF453A, RecordService.PREF_MIC);
-        buildPreview();
-        buildSaturation();
-        buildRecordQuality();
-        buildRecordPreset();
-        android.view.ViewGroup content = findViewById(R.id.settingsContent);
-        Motion.pressAll(content);
-        Motion.pressAll(findViewById(R.id.btnBack));
-        Motion.stagger(content, 60);
-    }
-
-    // ---------------------------------------------------------------- simulasi panel
-
+    private boolean createdDark;
     private final Handler ui = new Handler(Looper.getMainLooper());
+
+    private Dz.Page pg;
+    private LinearLayout sumCard;
+    private LinearLayout permCard;
+    private DzSwitch swMic;
+
+    // pratinjau panel
+    private FrameLayout previewBox;
     private View previewRoot;
     private SparkView previewFps;
     private TextView[] previewVals;
     private int previewTick = 0;
+
+    // warna panel
+    private DzSeg colorSeg;
+    private LinearLayout colorHolder;
+    private View hueBox;
+    private SeekBar hueBar;
+
+    private int dp(float v) {
+        return Ui.dp(this, v);
+    }
+
+    // ---------------------------------------------------------------- siklus hidup
+
+    @Override
+    protected void attachBaseContext(Context b) {
+        super.attachBaseContext(Tone.wrap(b));
+    }
+
+    @Override
+    protected void onCreate(Bundle s) {
+        super.onCreate(s);
+        prefs = Prefs.get(this);
+        createdDark = Tone.dark;
+        pg = Dz.page(this, Ui.TAB_SET);
+        build(pg.content);
+        setContentView(pg.root);
+        Motion.stagger(pg.content, 0);
+        if (getIntent() != null && getIntent().getBooleanExtra(EXTRA_SCROLL_PERM, false)) {
+            pg.scroll.post(new Runnable() {
+                @Override public void run() {
+                    pg.scroll.smoothScrollTo(0, sumCard.getTop());
+                }
+            });
+        }
+    }
+
+    @Override
+    protected void onResume() {
+        super.onResume();
+        Tone.sync(this);
+        if (Tone.wantDark(getApplicationContext()) != createdDark) {
+            recreate();
+            return;
+        }
+        PermKit.resume(this);
+        refresh();
+        GameService.syncWatch(this);
+        ui.removeCallbacks(previewStep);
+        ui.postDelayed(previewStep, 1300);
+    }
+
+    @Override
+    protected void onPause() {
+        ui.removeCallbacks(previewStep);
+        super.onPause();
+    }
+
+    @Override
+    public void onRequestPermissionsResult(int code, String[] p, int[] results) {
+        super.onRequestPermissionsResult(code, p, results);
+        refresh();
+    }
+
+    @Override
+    public void finish() {
+        super.finish();
+        overridePendingTransition(R.anim.pop_in, R.anim.pop_out);
+    }
+
+    // ---------------------------------------------------------------- susunan
+
+    private void build(LinearLayout c) {
+        c.addView(Dz.header(this, null, "Pengaturan", "Izin, tema, rekam layar, tentang", null));
+
+        sumCard = SetelanKit.plainCard(this);
+        c.addView(sumCard, Dz.mw(this, 0));
+
+        c.addView(Dz.groupLabel(this, "IZIN"));
+        permCard = SetelanKit.card(this);
+        c.addView(permCard, Dz.mw(this, 0));
+
+        // tema
+        c.addView(Dz.groupLabel(this, "TAMPILAN"));
+        LinearLayout theme = SetelanKit.plainCard(this);
+        TextView tt = Dz.t(this, "Tema", 14.5f, Dz.ink(), 600);
+        tt.setPadding(dp(14), dp(14), dp(14), dp(10));
+        theme.addView(tt);
+        DzSeg themeSeg = new DzSeg(this, new String[]{"Ikuti sistem", "Terang", "Gelap"}, Tone.mode(this), 32,
+                new DzSeg.OnPick() {
+                    @Override public void pick(int i) {
+                        if (i == Tone.mode(SettingsActivity.this)) return;
+                        prefs.edit().putInt(Tone.KEY, i).apply();
+                        recreate();
+                    }
+                });
+        LinearLayout.LayoutParams sl = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT);
+        sl.setMargins(dp(14), 0, dp(14), 0);
+        theme.addView(themeSeg, sl);
+        TextView th = Dz.body(this, "Panel di dalam game tetap gelap.", 12, Dz.mut());
+        th.setPadding(dp(14), dp(10), dp(14), dp(14));
+        theme.addView(th);
+        c.addView(theme, Dz.mw(this, 0));
+
+        // rekam layar
+        c.addView(Dz.groupLabel(this, "REKAM LAYAR"));
+        LinearLayout rec = SetelanKit.card(this);
+        flagRow(rec, R.drawable.dz_record, Dz.OK, "Izin rekam di awal",
+                "Minta izin perekaman sebelum game dibuka.", "rec_arm");
+        flagRow(rec, R.drawable.dz_play, Dz.PRI, "Rekam suara game", null, RecordService.PREF_GAME);
+        buildMicRow(rec);
+        c.addView(rec, Dz.mw(this, 0));
+
+        // tampilan panel mengambang
+        c.addView(Dz.groupLabel(this, "TAMPILAN PANEL"));
+        previewBox = new FrameLayout(this);
+        previewBox.setBackgroundResource(R.drawable.bg_preview_game);
+        previewBox.setPadding(dp(8), dp(12), dp(8), dp(12));
+        c.addView(previewBox, Dz.mw(this, 0));
+        buildPreview();
+        LinearLayout colors = SetelanKit.plainCard(this);
+        buildColors(colors);
+        c.addView(colors, Dz.mw(this, 10));
+
+        // lanjutan
+        c.addView(Dz.groupLabel(this, "LANJUTAN"));
+        LinearLayout adv = SetelanKit.card(this);
+        buildRecordQuality(adv);
+        flagRow(adv, R.drawable.dz_stop, Dz.WARN, "Tutup aplikasi latar",
+                "Aplikasi lain ditutup sebelum game dibuka.", "kill");
+        flagRow(adv, R.drawable.dz_snow, 0xFF0A9CC4, "Bekukan sampai tuntas",
+                "Pembekuan lebih dalam. Butuh Shizuku dan Bekukan aplikasi latar.", "deep");
+        flagRow(adv, R.drawable.dz_panel, 0xFF32ADE6, "Game di jendela kecil",
+                "Game dibuka di jendela kecil. Masih eksperimen.", "freeform");
+        c.addView(adv, Dz.mw(this, 0));
+
+        // bantuan
+        c.addView(Dz.groupLabel(this, "BANTUAN"));
+        LinearLayout help = SetelanKit.card(this);
+        navRow(help, R.drawable.dz_sliders, 0xFFAF52DE, "Panduan Shizuku",
+                "Langkah menyalakan Shizuku tanpa root", new Runnable() {
+                    @Override public void run() { openPage(GuideActivity.class); }
+                });
+        navRow(help, R.drawable.dz_vendor, Dz.WARN, VendorHelper.title(),
+                "Agar jendela mengambang tidak diblokir", new Runnable() {
+                    @Override public void run() { showVendorSheet(); }
+                });
+        navRow(help, R.drawable.dz_info, Dz.PRI, "Tentang GameBoost",
+                "Versi " + SetelanKit.versionName(this), new Runnable() {
+                    @Override public void run() { openPage(AboutActivity.class); }
+                });
+        c.addView(help, Dz.mw(this, 0));
+
+        TextView foot = Dz.t(this, "GameBoost " + SetelanKit.versionName(this), 11.5f, Dz.mut(), 400);
+        foot.setGravity(Gravity.CENTER);
+        LinearLayout.LayoutParams fl = Dz.mw(this, 22);
+        fl.bottomMargin = dp(6);
+        c.addView(foot, fl);
+
+        refresh();
+    }
+
+    private void openPage(Class<?> cls) {
+        startActivity(new Intent(this, cls));
+        overridePendingTransition(R.anim.push_in, R.anim.push_back);
+    }
+
+    // ---------------------------------------------------------------- izin (data nyata)
+
+    /** Baca ulang semua izin dan tampilkan lagi ringkasan, daftar, dan saklar mikrofon. */
+    private void refresh() {
+        if (permCard == null) return;
+        int total = PermKit.ORDER.length;
+        int n = PermKit.countGranted(this);
+        if (n >= total) {
+            SetelanKit.fillSummary(sumCard, true, "Semua izin aktif", n + " dari " + total + " izin aktif");
+        } else {
+            SetelanKit.fillSummary(sumCard, false, (total - n) + " izin belum diberikan",
+                    n + " dari " + total + " izin aktif");
+        }
+        permCard.removeAllViews();
+        for (int i = 0; i < PermKit.ORDER.length; i++) {
+            final String id = PermKit.ORDER[i];
+            final PermKit.Info p = PermKit.info(id);
+            boolean has = PermKit.has(this, id);
+            FrameLayout tile = Dz.iconTile(this, p.icon, p.color, true, 38, 11);
+            View trail;
+            if (has) {
+                trail = SetelanKit.okPill(this, "Aktif");
+            } else {
+                TextView b = SetelanKit.pill(this, p.guide ? "Atur" : "Izinkan", false);
+                b.setOnClickListener(new View.OnClickListener() {
+                    @Override public void onClick(View v) { askPerm(id); }
+                });
+                trail = b;
+            }
+            LinearLayout row = SetelanKit.row(this, tile, p.title, p.desc, trail);
+            if (!has) {
+                row.setClickable(true);
+                row.setOnClickListener(new View.OnClickListener() {
+                    @Override public void onClick(View v) { askPerm(id); }
+                });
+                SetelanKit.press(row);
+            }
+            SetelanKit.add(permCard, row);
+        }
+        if (swMic != null) swMic.setChecked(micOn(), false);
+    }
+
+    private void askPerm(String id) {
+        PermKit.ask(this, id, new PermKit.Done() {
+            @Override public void run(boolean granted) { refresh(); }
+        });
+    }
+
+    private boolean micOn() {
+        return prefs.getBoolean(RecordService.PREF_MIC, false) && PermKit.has(this, PermKit.MIC);
+    }
+
+    // ---------------------------------------------------------------- baris saklar
+
+    /** Baris saklar biasa untuk kunci prefs boolean (nyala bawaan lewat Prefs.flag). */
+    private void flagRow(LinearLayout card, int icon, int color, String title, String desc, final String key) {
+        final DzSwitch sw = new DzSwitch(this);
+        sw.setChecked(Prefs.flag(this, key), false);
+        sw.setContentDescription(title);
+        View.OnClickListener tap = new View.OnClickListener() {
+            @Override public void onClick(View v) {
+                boolean on = !sw.isChecked();
+                prefs.edit().putBoolean(key, on).apply();
+                sw.setChecked(on, true);
+            }
+        };
+        addSwitchRow(card, icon, color, title, desc, sw, tap);
+    }
+
+    private void buildMicRow(LinearLayout card) {
+        final DzSwitch sw = new DzSwitch(this);
+        swMic = sw;
+        sw.setChecked(micOn(), false);
+        sw.setContentDescription("Rekam suara mikrofon");
+        View.OnClickListener tap = new View.OnClickListener() {
+            @Override public void onClick(View v) {
+                if (micOn()) {
+                    prefs.edit().putBoolean(RecordService.PREF_MIC, false).apply();
+                    sw.setChecked(false, true);
+                    return;
+                }
+                PermKit.ask(SettingsActivity.this, PermKit.MIC, new PermKit.Done() {
+                    @Override public void run(boolean granted) {
+                        if (granted) prefs.edit().putBoolean(RecordService.PREF_MIC, true).apply();
+                        sw.setChecked(micOn(), true);
+                    }
+                });
+            }
+        };
+        addSwitchRow(card, R.drawable.dz_mic, Dz.BAD, "Rekam suara mikrofon", null, sw, tap);
+    }
+
+    private void addSwitchRow(LinearLayout card, int icon, int color, String title, String desc, DzSwitch sw,
+                              View.OnClickListener tap) {
+        FrameLayout tile = Dz.iconTile(this, icon, color, true, 38, 11);
+        LinearLayout row = SetelanKit.row(this, tile, title, desc, sw);
+        sw.setOnClickListener(tap);
+        row.setClickable(true);
+        row.setOnClickListener(tap);
+        SetelanKit.press(row);
+        SetelanKit.add(card, row);
+    }
+
+    private void navRow(LinearLayout card, int icon, int color, String title, String desc, final Runnable go) {
+        FrameLayout tile = Dz.iconTile(this, icon, color, true, 38, 11);
+        LinearLayout row = SetelanKit.row(this, tile, title, desc, SetelanKit.chev(this));
+        row.setClickable(true);
+        row.setOnClickListener(new View.OnClickListener() {
+            @Override public void onClick(View v) { go.run(); }
+        });
+        SetelanKit.press(row);
+        SetelanKit.add(card, row);
+    }
+
+    // ---------------------------------------------------------------- Autostart merek HP
+
+    private void showVendorSheet() {
+        final DzSheet s = DzSheet.bottom(this);
+        LinearLayout b = s.box();
+        DzSheet.head(this, b, R.drawable.dz_vendor, Dz.WARN, VendorHelper.title(),
+                VendorHelper.hint() + "\n\nAbu-abu? Info Aplikasi > titik tiga > Izinkan setelan terbatas.");
+        DzBtn open = new DzBtn(this, DzBtn.PRIMARY, "Buka Setelan HP", 0);
+        open.setOnClickListener(new View.OnClickListener() {
+            @Override public void onClick(View v) {
+                s.dismiss();
+                VendorHelper.open(SettingsActivity.this);
+            }
+        });
+        b.addView(open, Dz.mw(this, 18));
+        DzBtn later = new DzBtn(this, DzBtn.GHOST, "Tutup", 0);
+        later.setOnClickListener(new View.OnClickListener() {
+            @Override public void onClick(View v) { s.dismiss(); }
+        });
+        b.addView(later, Dz.mw(this, 4));
+        s.show();
+    }
+
+    // ---------------------------------------------------------------- kualitas rekam
+
+    private static final String[] RES_SHORT = {"360p", "480p", "720p", "1080p", "1440p"};
+
+    private void buildRecordQuality(LinearLayout card) {
+        LinearLayout blk = new LinearLayout(this);
+        blk.setOrientation(LinearLayout.VERTICAL);
+        blk.setPadding(dp(14), dp(14), dp(14), dp(14));
+
+        blk.addView(Dz.t(this, "Mode rekam", 14.5f, Dz.ink(), 600));
+        int curPreset = Math.max(0, Math.min(2, prefs.getInt(RecordService.PREF_PRESET, 0)));
+        final DzSeg[] resSeg = new DzSeg[1];
+        final TextView resVal = Dz.t(this, "", 13, Dz.PRI, 700);
+        DzSeg presetSeg = new DzSeg(this, RecordService.PRESET_LABEL, curPreset, 32, new DzSeg.OnPick() {
+            @Override public void pick(int p) {
+                // Preset mengatur resolusi rekam, resolusi game, dan kunci 60 Hz sekaligus.
+                int res = p == 2 ? 1080 : 720;
+                prefs.edit().putInt(RecordService.PREF_PRESET, p).putInt(RecordService.PREF_RES, res)
+                        .putBoolean(RecordService.PREF_FULLSCALE, p >= 1)
+                        .putBoolean(RecordService.PREF_LOWHZ, p <= 1).apply();
+                for (int i = 0; i < RecordService.RES.length; i++) {
+                    if (RecordService.RES[i] == res) {
+                        resSeg[0].select(i);
+                        resVal.setText(RecordService.RES_LABEL[i]);
+                    }
+                }
+            }
+        });
+        blk.addView(presetSeg, Dz.mw(this, 10));
+        TextView pn = Dz.body(this, "Lancar: 720p, FPS paling terjaga. Seimbang: 720p, game penuh. "
+                + "Tajam: 1080p, FPS turun paling banyak.", 12, Dz.mut());
+        blk.addView(pn, Dz.mw(this, 8));
+
+        LinearLayout head = new LinearLayout(this);
+        head.setOrientation(LinearLayout.HORIZONTAL);
+        head.setGravity(Gravity.CENTER_VERTICAL);
+        head.addView(Dz.t(this, "Kualitas rekam", 14.5f, Dz.ink(), 600),
+                new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        head.addView(resVal);
+        blk.addView(head, Dz.mw(this, 18));
+
+        int cur = prefs.getInt(RecordService.PREF_RES, RecordService.DEFAULT_RES);
+        int idx = 2;
+        for (int i = 0; i < RecordService.RES.length; i++) if (RecordService.RES[i] == cur) idx = i;
+        resVal.setText(RecordService.RES_LABEL[idx]);
+        resSeg[0] = new DzSeg(this, RES_SHORT, idx, 32, new DzSeg.OnPick() {
+            @Override public void pick(int i) {
+                prefs.edit().putInt(RecordService.PREF_RES, RecordService.RES[i]).apply();
+                resVal.setText(RecordService.RES_LABEL[i]);
+            }
+        });
+        blk.addView(resSeg[0], Dz.mw(this, 10));
+        blk.addView(Dz.body(this, "Makin tinggi makin tajam, tapi lebih berat. HP lemah: 720p ke bawah.", 12,
+                Dz.mut()), Dz.mw(this, 8));
+        SetelanKit.add(card, blk);
+    }
+
+    // ---------------------------------------------------------------- simulasi panel
+
     private final Runnable previewStep = new Runnable() {
         @Override public void run() {
+            if (previewRoot == null) return;
             previewTick++;
             double t = previewTick * 0.5;
             float cpu = (float) (40 + 25 * Math.sin(t) + 8 * Math.sin(t * 2.7));
@@ -122,73 +425,8 @@ public class SettingsActivity extends Activity {
         }
     };
 
-    private void buildRecordPreset() {
-        final TextView val = findViewById(R.id.tvRecPreset);
-        SeekBar sb = findViewById(R.id.seekPreset);
-        int cur = Math.max(0, Math.min(2, prefs.getInt(RecordService.PREF_PRESET, 0)));
-        sb.setProgress(cur);
-        val.setText(RecordService.PRESET_LABEL[cur]);
-        sb.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
-            @Override public void onProgressChanged(SeekBar s, int p, boolean user) {
-                val.setText(RecordService.PRESET_LABEL[p]);
-                if (!user) return;
-                // Preset mengatur resolusi rekam, resolusi game, dan kunci 60 Hz sekaligus.
-                int res = p == 2 ? 1080 : 720;
-                prefs.edit().putInt(RecordService.PREF_PRESET, p).putInt(RecordService.PREF_RES, res)
-                        .putBoolean(RecordService.PREF_FULLSCALE, p >= 1)
-                        .putBoolean(RecordService.PREF_LOWHZ, p <= 1).apply();
-                SeekBar rs = findViewById(R.id.seekRec);
-                for (int i = 0; i < RecordService.RES.length; i++) if (RecordService.RES[i] == res) rs.setProgress(i);
-            }
-            @Override public void onStartTrackingTouch(SeekBar s) {}
-            @Override public void onStopTrackingTouch(SeekBar s) {}
-        });
-    }
-
-    private void buildRecordQuality() {
-        final TextView val = findViewById(R.id.tvRecVal);
-        SeekBar sb = findViewById(R.id.seekRec);
-        int cur = prefs.getInt(RecordService.PREF_RES, RecordService.DEFAULT_RES);
-        int idx = 2;
-        for (int i = 0; i < RecordService.RES.length; i++) if (RecordService.RES[i] == cur) idx = i;
-        sb.setProgress(idx);
-        val.setText(RecordService.RES_LABEL[idx]);
-        sb.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
-            @Override public void onProgressChanged(SeekBar s, int p, boolean user) {
-                val.setText(RecordService.RES_LABEL[p]);
-                prefs.edit().putInt(RecordService.PREF_RES, RecordService.RES[p]).apply();
-            }
-            @Override public void onStartTrackingTouch(SeekBar s) {}
-            @Override public void onStopTrackingTouch(SeekBar s) {}
-        });
-    }
-
-    private void buildSaturation() {
-        final SatPreviewView pv = findViewById(R.id.satPreview);
-        final TextView val = findViewById(R.id.tvSatVal);
-        SeekBar sb = findViewById(R.id.seekSat);
-        int cur = Math.max(100, Math.min(140, prefs.getInt(GameBooster.PREF_SAT, 100)));
-        sb.setProgress(cur - 100);
-        pv.setSaturation(cur);
-        val.setText(cur <= 100 ? "Mati" : "+" + (cur - 100) + "%");
-        sb.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
-            @Override public void onProgressChanged(SeekBar s, int p, boolean user) {
-                pv.setSaturation(100 + p);
-                val.setText(p <= 0 ? "Mati" : "+" + p + "%");
-                prefs.edit().putInt(GameBooster.PREF_SAT, 100 + p).apply();
-            }
-            @Override public void onStartTrackingTouch(SeekBar s) {}
-            @Override public void onStopTrackingTouch(SeekBar s) {}
-        });
-        findViewById(R.id.btnResetSat).setOnClickListener(v -> new Thread(() -> {
-            final boolean ok = GameBooster.resetSaturation(this);
-            ui.post(() -> toast(ok ? "Warna layar dikembalikan" : "Shizuku belum siap"));
-        }).start());
-    }
-
     private void buildPreview() {
-        FrameLayout box = findViewById(R.id.previewBox);
-        View pr = LayoutInflater.from(this).inflate(R.layout.overlay_panel, box, false);
+        View pr = LayoutInflater.from(this).inflate(R.layout.overlay_panel, previewBox, false);
         previewRoot = pr;
         ((ScaleFrame) pr).setMaxScale(0.78f);   // pratinjau lebih kecil dari panel asli
         pr.findViewById(R.id.handle).setVisibility(View.GONE);
@@ -218,47 +456,47 @@ public class SettingsActivity extends Activity {
 
         FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(
                 FrameLayout.LayoutParams.WRAP_CONTENT, FrameLayout.LayoutParams.WRAP_CONTENT, Gravity.CENTER);
-        box.addView(pr, lp);
-
+        previewBox.addView(pr, lp);
         PanelStyle.apply(pr, PanelStyle.DEFAULT);
-        buildColors();
     }
 
-    /** Pilihan tema aplikasi: ikuti sistem, terang, atau gelap. */
-    private void buildThemeChooser() {
-        LinearLayout row = findViewById(R.id.themeRow);
-        final int cur = Tone.mode(this);
-        String[] names = {"Ikuti sistem", "Terang", "Gelap"};
-        for (int i = 0; i < 3; i++) {
-            final int m = i;
-            TextView t = Ui.tv(this, names[i], 13.5f, i == cur ? 0xFFFFFFFF : Ui.TEXT, i == cur);
-            t.setGravity(Gravity.CENTER);
-            t.setSingleLine(true);
-            t.setBackground(Ui.fill(this, i == cur ? 0xFF0A84FF : Ui.ov(0x1F), 12));
-            t.setOnClickListener(v -> {
-                if (m == Tone.mode(this)) return;
-                prefs.edit().putInt(Tone.KEY, m).apply();
-                recreate();
-            });
-            LinearLayout.LayoutParams lp = Ui.lp(0, Ui.dp(this, 40), 1f);
-            if (i > 0) lp.setMarginStart(Ui.dp(this, 8));
-            row.addView(t, lp);
-        }
-    }
+    // ---------------------------------------------------------------- warna sisi panel
 
-    /** Pilihan warna sisi panel: satu warna (8 warna + geser sendiri) atau kombinasi gradasi. */
-    private void buildColors() {
-        final LinearLayout modeRow = findViewById(R.id.colorModeRow);
-        final LinearLayout holder = findViewById(R.id.colorHolder);
-        final View hueBox = findViewById(R.id.hueBox);
-        final SeekBar hue = findViewById(R.id.seekHue);
-        final Runnable[] refresh = new Runnable[1];
-        final boolean[] busy = {false};
+    /** Warna sisi panel: satu warna (12 warna + geser sendiri), kombinasi gradasi, atau otomatis ikut mode daya. */
+    private void buildColors(LinearLayout card) {
+        card.setPadding(dp(14), dp(14), dp(14), dp(14));
+        card.addView(Dz.t(this, "Warna sisi panel", 14.5f, Dz.ink(), 600));
+        TextView d = Dz.t(this, "Warna garis tepi panel di dalam game.", 12, Dz.mut(), 400);
+        d.setPadding(0, dp(2), 0, 0);
+        card.addView(d);
 
+        colorSeg = new DzSeg(this, new String[]{"Satu warna", "Kombinasi", "Otomatis"},
+                prefs.getInt(PanelStyle.K_MODE, 0), 32, new DzSeg.OnPick() {
+                    @Override public void pick(int m) {
+                        prefs.edit().putInt(PanelStyle.K_MODE, m).apply();
+                        PanelStyle.apply(previewRoot, PanelStyle.DEFAULT);
+                        rebuildColors();
+                    }
+                });
+        card.addView(colorSeg, Dz.mw(this, 12));
+
+        colorHolder = new LinearLayout(this);
+        colorHolder.setOrientation(LinearLayout.VERTICAL);
+        card.addView(colorHolder, Dz.mw(this, 12));
+
+        LinearLayout hb = new LinearLayout(this);
+        hb.setOrientation(LinearLayout.VERTICAL);
+        hb.addView(Dz.t(this, "Warna sendiri", 12, Dz.mut(), 400));
+        hueBar = new SeekBar(this);
+        hueBar.setMax(359);
+        ColorStateList pri = ColorStateList.valueOf(Dz.PRI);
+        hueBar.setProgressTintList(pri);
+        hueBar.setThumbTintList(pri);
+        hueBar.setProgressBackgroundTintList(ColorStateList.valueOf(Dz.track()));
         float[] hsv = new float[3];
         Color.colorToHSV(prefs.getInt(PanelStyle.K_SINGLE, PanelStyle.SINGLE[0]), hsv);
-        hue.setProgress(Math.round(hsv[0]) % 360);
-        hue.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
+        hueBar.setProgress(Math.round(hsv[0]) % 360);
+        hueBar.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
             @Override public void onProgressChanged(SeekBar sb, int p, boolean user) {
                 if (!user) return;
                 prefs.edit().putInt(PanelStyle.K_MODE, 0)
@@ -266,287 +504,97 @@ public class SettingsActivity extends Activity {
                 PanelStyle.apply(previewRoot, PanelStyle.DEFAULT);
             }
             @Override public void onStartTrackingTouch(SeekBar sb) {}
-            @Override public void onStopTrackingTouch(SeekBar sb) { refresh[0].run(); }
+            @Override public void onStopTrackingTouch(SeekBar sb) { rebuildColors(); }
         });
+        hb.addView(hueBar, Dz.mw(this, 4));
+        hueBox = hb;
+        card.addView(hb, Dz.mw(this, 12));
+        rebuildColors();
+    }
 
-        refresh[0] = () -> {
-            final int mode = prefs.getInt(PanelStyle.K_MODE, 0);
-            modeRow.removeAllViews();
-            String[] names = {"Satu warna", "Kombinasi", "Otomatis"};
-            for (int i = 0; i < 3; i++) {
-                final int m = i;
-                TextView t = Ui.tv(this, names[i], 13.5f, i == mode ? 0xFFFFFFFF : 0xFFB0B0B8, i == mode);
-                t.setGravity(Gravity.CENTER);
-                t.setBackground(Ui.fill(this, i == mode ? 0xFF0A84FF : Ui.ov(0x1F), 12));
-                t.setOnClickListener(v -> {
-                    prefs.edit().putInt(PanelStyle.K_MODE, m).apply();
-                    PanelStyle.apply(previewRoot, PanelStyle.DEFAULT);
-                    refresh[0].run();
-                });
-                LinearLayout.LayoutParams lp = Ui.lp(0, Ui.dp(this, 38), 1f);
-                if (i > 0) lp.setMarginStart(Ui.dp(this, 8));
-                modeRow.addView(t, lp);
-            }
-            holder.removeAllViews();
-            hueBox.setVisibility(mode == 0 ? View.VISIBLE : View.GONE);
-            if (mode == 0) {
-                int cur = prefs.getInt(PanelStyle.K_SINGLE, PanelStyle.SINGLE[0]);
-                for (int r = 0; r < 3; r++) {
-                    LinearLayout row = Ui.hbox(this);
-                    for (int k = 0; k < 4; k++) {
-                        final int col = PanelStyle.SINGLE[r * 4 + k];
-                        boolean sel = (cur & 0xFFFFFF) == (col & 0xFFFFFF);
-                        FrameLayout cell = new FrameLayout(this);
-                        GradientDrawable d = new GradientDrawable();
-                        d.setShape(GradientDrawable.OVAL);
-                        d.setColor(col);
-                        if (sel) d.setStroke(Ui.dp(this, 3), 0xFFFFFFFF);
-                        View dot = new View(this);
-                        dot.setBackground(d);
-                        cell.addView(dot, new FrameLayout.LayoutParams(Ui.dp(this, 40), Ui.dp(this, 40), Gravity.CENTER));
-                        cell.setContentDescription(PanelStyle.SINGLE_NAME[r * 4 + k]);
-                        cell.setOnClickListener(v -> {
+    private void rebuildColors() {
+        final int mode = prefs.getInt(PanelStyle.K_MODE, 0);
+        colorSeg.select(mode);
+        colorHolder.removeAllViews();
+        hueBox.setVisibility(mode == 0 ? View.VISIBLE : View.GONE);
+        if (mode == 0) {
+            int cur = prefs.getInt(PanelStyle.K_SINGLE, PanelStyle.SINGLE[0]);
+            for (int r = 0; r < 3; r++) {
+                LinearLayout row = Ui.hbox(this);
+                for (int k = 0; k < 4; k++) {
+                    final int col = PanelStyle.SINGLE[r * 4 + k];
+                    boolean sel = (cur & 0xFFFFFF) == (col & 0xFFFFFF);
+                    FrameLayout cell = new FrameLayout(this);
+                    GradientDrawable g = new GradientDrawable();
+                    g.setShape(GradientDrawable.OVAL);
+                    g.setColor(col);
+                    if (sel) g.setStroke(dp(3), Dz.ink());
+                    View dot = new View(this);
+                    dot.setBackground(g);
+                    cell.addView(dot, new FrameLayout.LayoutParams(dp(40), dp(40), Gravity.CENTER));
+                    cell.setContentDescription(PanelStyle.SINGLE_NAME[r * 4 + k]);
+                    cell.setClickable(true);
+                    Motion.press(cell);
+                    cell.setOnClickListener(new View.OnClickListener() {
+                        @Override public void onClick(View v) {
                             prefs.edit().putInt(PanelStyle.K_MODE, 0).putInt(PanelStyle.K_SINGLE, col).apply();
                             float[] h = new float[3];
                             Color.colorToHSV(col, h);
-                            hue.setProgress(Math.round(h[0]) % 360);
+                            hueBar.setProgress(Math.round(h[0]) % 360);
                             PanelStyle.apply(previewRoot, PanelStyle.DEFAULT);
-                            refresh[0].run();
-                        });
-                        row.addView(cell, Ui.lp(0, Ui.dp(this, 48), 1f));
-                    }
-                    holder.addView(row);
+                            rebuildColors();
+                        }
+                    });
+                    row.addView(cell, Ui.lp(0, dp(48), 1f));
                 }
-            } else if (mode == 2) {
-                for (int i = 0; i < 3; i++) {
-                    int[] cs = PanelStyle.AUTO[i];
-                    GradientDrawable d = new GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT, cs);
-                    d.setCornerRadius(Ui.dp(this, 12));
-                    TextView t = Ui.tv(this, PanelStyle.POWER_NAME[i], 13, 0xFFFFFFFF, true);
+                colorHolder.addView(row);
+            }
+        } else if (mode == 2) {
+            LinearLayout row = Ui.hbox(this);
+            for (int i = 0; i < 3; i++) {
+                GradientDrawable g = new GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT, PanelStyle.AUTO[i]);
+                g.setCornerRadius(dp(12));
+                TextView t = Dz.t(this, PanelStyle.POWER_NAME[i], 13, 0xFFFFFFFF, 700);
+                t.setGravity(Gravity.CENTER);
+                t.setShadowLayer(3, 0, 1, 0x99000000);
+                t.setBackground(g);
+                LinearLayout.LayoutParams lp = Ui.lp(0, dp(44), 1f);
+                if (i > 0) lp.setMarginStart(dp(8));
+                row.addView(t, lp);
+            }
+            colorHolder.addView(row);
+        } else {
+            int cur = prefs.getInt(PanelStyle.K_COMBO, 0);
+            for (int r = 0; r < (PanelStyle.COMBO.length + 1) / 2; r++) {
+                LinearLayout row = Ui.hbox(this);
+                for (int k = 0; k < 2; k++) {
+                    final int idx = r * 2 + k;
+                    if (idx >= PanelStyle.COMBO.length) break;
+                    int[] cs = PanelStyle.COMBO[idx];
+                    GradientDrawable g = new GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT,
+                            cs.length == 1 ? new int[]{cs[0], cs[0]} : cs);
+                    g.setCornerRadius(dp(12));
+                    if (idx == cur) g.setStroke(dp(3), Dz.ink());
+                    TextView t = Dz.t(this, PanelStyle.COMBO_NAME[idx], 13, 0xFFFFFFFF, 700);
                     t.setGravity(Gravity.CENTER);
                     t.setShadowLayer(3, 0, 1, 0x99000000);
-                    t.setBackground(d);
-                    LinearLayout.LayoutParams lp = Ui.lp(0, Ui.dp(this, 44), 1f);
-                    if (i > 0) lp.setMarginStart(Ui.dp(this, 8));
-                    holder.addView(t, lp);
-                }
-            } else {
-                int cur = prefs.getInt(PanelStyle.K_COMBO, 0);
-                for (int r = 0; r < (PanelStyle.COMBO.length + 1) / 2; r++) {
-                    LinearLayout row = Ui.hbox(this);
-                    for (int k = 0; k < 2; k++) {
-                        final int idx = r * 2 + k;
-                        int[] cs = PanelStyle.COMBO[idx];
-                        GradientDrawable d = new GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT, cs.length == 1 ? new int[]{cs[0], cs[0]} : cs);
-                        d.setCornerRadius(Ui.dp(this, 12));
-                        if (idx == cur) d.setStroke(Ui.dp(this, 3), 0xFFFFFFFF);
-                        TextView t = Ui.tv(this, PanelStyle.COMBO_NAME[idx], 13, 0xFFFFFFFF, true);
-                        t.setGravity(Gravity.CENTER);
-                        t.setShadowLayer(3, 0, 1, 0x99000000);
-                        t.setBackground(d);
-                        t.setOnClickListener(v -> {
+                    t.setBackground(g);
+                    t.setClickable(true);
+                    Motion.press(t);
+                    t.setOnClickListener(new View.OnClickListener() {
+                        @Override public void onClick(View v) {
                             prefs.edit().putInt(PanelStyle.K_MODE, 1).putInt(PanelStyle.K_COMBO, idx).apply();
                             PanelStyle.apply(previewRoot, PanelStyle.DEFAULT);
-                            refresh[0].run();
-                        });
-                        LinearLayout.LayoutParams lp = Ui.lp(0, Ui.dp(this, 44), 1f);
-                        lp.topMargin = r == 0 ? 0 : Ui.dp(this, 8);
-                        if (k == 1) lp.setMarginStart(Ui.dp(this, 8));
-                        row.addView(t, lp);
-                    }
-                    holder.addView(row);
+                            rebuildColors();
+                        }
+                    });
+                    LinearLayout.LayoutParams lp = Ui.lp(0, dp(44), 1f);
+                    lp.topMargin = r == 0 ? 0 : dp(8);
+                    if (k == 1) lp.setMarginStart(dp(8));
+                    row.addView(t, lp);
                 }
-            }
-        };
-        refresh[0].run();
-    }
-
-
-    @Override
-    public void finish() {
-        super.finish();
-        overridePendingTransition(R.anim.pop_in, R.anim.pop_out);
-    }
-
-    @Override
-    protected void onPause() {
-        super.onPause();
-        ui.removeCallbacks(previewStep);
-    }
-
-    @Override
-    protected void onResume() {
-        super.onResume();
-        Tone.sync(this);
-        updatePermUi();
-        GameService.syncWatch(this);
-        ui.removeCallbacks(previewStep);
-        ui.postDelayed(previewStep, 1300);
-    }
-
-    @Override
-    public void onRequestPermissionsResult(int code, String[] p, int[] results) {
-        super.onRequestPermissionsResult(code, p, results);
-        updatePermUi();
-    }
-
-    // ---------------------------------------------------------------- baris izin
-
-    private void buildPermRows(LinearLayout parent) {
-        addPerm(parent, "Jendela mengambang", R.drawable.ic_window, 0xFF0A84FF,
-                () -> PermHelper.canOverlay(this), () -> PermHelper.openOverlaySettings(this));
-
-        addPerm(parent, "Akses Jangan Ganggu", R.drawable.ic_moon, 0xFF5E5CE6,
-                () -> GameBooster.hasDndAccess(this), () -> {
-                    if (Build.VERSION.SDK_INT < 23) {
-                        toast("Tidak didukung di Android ini");
-                    } else {
-                        startActivity(new Intent(Settings.ACTION_NOTIFICATION_POLICY_ACCESS_SETTINGS));
-                    }
-                });
-
-        addPerm(parent, "Akses notifikasi", R.drawable.ic_bell, 0xFFFF453A,
-                () -> GameNotifService.isEnabled(this), () -> {
-                    try {
-                        startActivity(new Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS));
-                    } catch (Exception e) {
-                        toast("Buka manual: Pengaturan > Akses notifikasi");
-                    }
-                });
-
-        addPerm(parent, "Akses penggunaan", R.drawable.ic_sparkle, 0xFFBF5AF2,
-                () -> PermHelper.hasUsageAccess(this), () -> PermHelper.openUsageAccess(this));
-
-        addPerm(parent, "Notifikasi", R.drawable.ic_bolt, 0xFF30D158,
-                () -> PermHelper.hasNotifPerm(this), () -> {
-                    if (Build.VERSION.SDK_INT >= 33) {
-                        requestPermissions(new String[]{Manifest.permission.POST_NOTIFICATIONS}, REQ_NOTIF);
-                    }
-                });
-
-        addPerm(parent, "Tanpa batasan baterai", R.drawable.ic_battery, 0xFF34C759,
-                () -> PermHelper.ignoresBatteryOpt(this), () -> PermHelper.requestIgnoreBattery(this));
-
-        addPerm(parent, "Shizuku", R.drawable.ic_bolt, 0xFF64D2FF,
-                ShizukuHelper::granted, this::openGuide);
-
-        addPerm(parent, "Panduan Shizuku", R.drawable.ic_tune, 0xFFAF52DE,
-                null, this::openGuide);
-
-        addPerm(parent, VendorHelper.title(), R.drawable.ic_tune, 0xFFFF9F0A,
-                null, () -> VendorHelper.open(this));
-    }
-
-    private void addPerm(LinearLayout parent, String title, int icon, int tint, Check check, Runnable action) {
-        View row = getLayoutInflater().inflate(R.layout.row_perm, parent, false);
-        row.findViewById(R.id.permDivider).setVisibility(parent.getChildCount() == 0 ? View.GONE : View.VISIBLE);
-        row.findViewById(R.id.permTile).setBackgroundTintList(ColorStateList.valueOf(tint));
-        ((ImageView) row.findViewById(R.id.permIcon)).setImageResource(icon);
-        ((TextView) row.findViewById(R.id.permTitle)).setText(title);
-
-        final Perm p = new Perm(check, action);
-        p.status = row.findViewById(R.id.permStatus);
-        row.findViewById(R.id.permRow).setOnClickListener(new View.OnClickListener() {
-            @Override public void onClick(View v) {
-                // Baris yang sudah aktif tidak perlu dibuka lagi.
-                if (p.check == null || !p.check.ok()) p.action.run();
-            }
-        });
-        perms.add(p);
-        parent.addView(row);
-    }
-
-    private void updatePermUi() {
-        for (Perm p : perms) {
-            if (p.check == null) {
-                p.status.setText("Buka");
-                p.status.setTextColor(SysInfo.color(this, R.color.accent));
-            } else if (p.check.ok()) {
-                p.status.setText("Aktif");
-                p.status.setTextColor(SysInfo.color(this, R.color.ok));
-            } else {
-                p.status.setText("Atur");
-                p.status.setTextColor(SysInfo.color(this, R.color.accent));
+                colorHolder.addView(row);
             }
         }
-    }
-
-    // ---------------------------------------------------------------- baris saklar
-
-    private void buildSwitchRows(LinearLayout parent) {
-        addSwitch(parent, "Nyala otomatis", R.drawable.ic_bolt, 0xFFBF5AF2, "auto");
-        addSwitch(parent, "Animasi masuk", R.drawable.ic_sparkle, 0xFF0A84FF, "anim");
-        addSwitch(parent, "Tutup aplikasi latar", R.drawable.ic_broom, 0xFFFF9F0A, "kill");
-        addSwitch(parent, "Bersihkan notifikasi", R.drawable.ic_bell, 0xFFFF453A, "notif");
-        addSwitch(parent, "Hening (Jangan Ganggu)", R.drawable.ic_moon, 0xFF5E5CE6, "dnd");
-        addSwitch(parent, "Panel mengambang", R.drawable.ic_window, 0xFF0A84FF, "overlay");
-        addSwitch(parent, "Panel di sisi kiri", R.drawable.ic_window, 0xFF5E5CE6, "panel_left");
-        addSwitch(parent, "Bekukan, bukan tutup", R.drawable.ic_sparkle, 0xFF64D2FF, "freeze");
-        addSwitch(parent, "Bekukan sampai tuntas", R.drawable.ic_sparkle, 0xFF64D2FF, "deep");
-        addSwitch(parent, "Turunkan resolusi 20%", R.drawable.ic_bolt, 0xFFFF9F0A, "downscale");
-        addSwitch(parent, "Putus internet latar", R.drawable.ic_wifi, 0xFF30D158, "netfocus");
-        addSwitch(parent, "Refresh rate maksimal", R.drawable.ic_bolt, 0xFF30D158, "perf");
-        addSwitch(parent, "Game di jendela kecil", R.drawable.ic_gamepad, 0xFF32ADE6, "freeform");
-        addSwitch(parent, "Pengingat istirahat", R.drawable.ic_moon, 0xFF5E5CE6, "breakremind");
-        addIntervalRow(parent);
-    }
-
-    private void addSwitch(LinearLayout parent, String title, int icon, int tint, final String key) {
-        View row = getLayoutInflater().inflate(R.layout.row_switch, parent, false);
-        row.findViewById(R.id.swDivider).setVisibility(parent.getChildCount() == 0 ? View.GONE : View.VISIBLE);
-        row.findViewById(R.id.swTile).setBackgroundTintList(ColorStateList.valueOf(tint));
-        ((ImageView) row.findViewById(R.id.swIcon)).setImageResource(icon);
-        ((TextView) row.findViewById(R.id.swTitle)).setText(title);
-
-        final Switch sw = row.findViewById(R.id.swSwitch);
-        sw.setChecked(Prefs.flag(this, key));
-        sw.setOnCheckedChangeListener(new CompoundButton.OnCheckedChangeListener() {
-            @Override public void onCheckedChanged(CompoundButton b, boolean checked) {
-                prefs.edit().putBoolean(key, checked).apply();
-                if ("auto".equals(key)) GameService.syncWatch(SettingsActivity.this);
-            }
-        });
-        row.findViewById(R.id.swRow).setOnClickListener(new View.OnClickListener() {
-            @Override public void onClick(View v) { sw.toggle(); }
-        });
-        parent.addView(row);
-    }
-
-    private static final int[] BREAK_STEPS = {30, 45, 60, 90, 120};
-
-    /** Baris "Ingatkan setiap": ketuk untuk berganti 30 / 45 / 60 / 90 / 120 menit. */
-    private void addIntervalRow(LinearLayout parent) {
-        View row = getLayoutInflater().inflate(R.layout.row_perm, parent, false);
-        row.findViewById(R.id.permDivider).setVisibility(View.VISIBLE);
-        row.findViewById(R.id.permTile).setBackgroundTintList(ColorStateList.valueOf(0xFF5E5CE6));
-        ((ImageView) row.findViewById(R.id.permIcon)).setImageResource(R.drawable.ic_tune);
-        ((TextView) row.findViewById(R.id.permTitle)).setText("Ingatkan setiap");
-        final TextView status = row.findViewById(R.id.permStatus);
-        status.setTextColor(SysInfo.color(this, R.color.accent));
-        status.setText(prefs.getInt("break_min", 60) + " menit");
-        row.findViewById(R.id.permRow).setOnClickListener(new View.OnClickListener() {
-            @Override public void onClick(View v) {
-                int cur = prefs.getInt("break_min", 60);
-                int next = BREAK_STEPS[0];
-                for (int i = 0; i < BREAK_STEPS.length; i++) {
-                    if (BREAK_STEPS[i] == cur) {
-                        next = BREAK_STEPS[(i + 1) % BREAK_STEPS.length];
-                        break;
-                    }
-                }
-                prefs.edit().putInt("break_min", next).apply();
-                status.setText(next + " menit");
-            }
-        });
-        parent.addView(row);
-    }
-
-    private void openGuide() {
-        startActivity(new Intent(this, GuideActivity.class));
-        overridePendingTransition(R.anim.push_in, R.anim.push_back);
-    }
-
-    private void toast(String msg) {
-        Toast.makeText(this, msg, Toast.LENGTH_LONG).show();
     }
 }
