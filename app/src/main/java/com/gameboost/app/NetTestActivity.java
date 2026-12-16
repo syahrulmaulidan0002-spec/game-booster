@@ -91,14 +91,14 @@ public class NetTestActivity extends android.app.Activity {
         subBars = new LinearLayout(this);
         subBars.setOrientation(LinearLayout.HORIZONTAL);
         subBars.setGravity(Gravity.BOTTOM);
-        int[] hs = {5, 8, 12, 16};
-        for (int i = 0; i < 4; i++) {
+        int[] hs = {7, 12, 17};
+        for (int i = 0; i < 3; i++) {
             View b = new View(this);
             LinearLayout.LayoutParams bl = new LinearLayout.LayoutParams(dp(4), dp(hs[i]));
             if (i > 0) bl.setMarginStart(dp(2.5f));
             subBars.addView(b, bl);
         }
-        LinearLayout.LayoutParams sbl = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(16));
+        LinearLayout.LayoutParams sbl = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(17));
         sbl.setMarginEnd(dp(8));
         sub.addView(subBars, sbl);
         subText = Dz.t(this, "", 13, Dz.mut(), 400);
@@ -175,11 +175,11 @@ public class NetTestActivity extends android.app.Activity {
         }
     }
 
-    /** level 0..4 batang menyala, -1 = sembunyikan batang. */
+    /** level 0..4 (dipetakan ke 3 batang), -1 = sembunyikan batang. */
     private void setBars(int level, int onColor) {
         subBars.setVisibility(level < 0 ? View.GONE : View.VISIBLE);
         for (int i = 0; i < subBars.getChildCount(); i++) {
-            subBars.getChildAt(i).setBackground(Dz.solid(this, i < level ? onColor : Dz.track(), 1.5f));
+            subBars.getChildAt(i).setBackground(Dz.solid(this, i < Math.round(level * 3 / 4f) ? onColor : Dz.track(), 1.5f));
         }
     }
 
@@ -294,17 +294,21 @@ public class NetTestActivity extends android.app.Activity {
                 ViewGroup.LayoutParams.MATCH_PARENT));
         center = new LinearLayout(this);
         center.setOrientation(LinearLayout.VERTICAL);
-        center.setGravity(Gravity.CENTER);
-        tvNum = Dz.t(this, num, 46, Dz.ink(), 700);
-        tvNum.setLetterSpacing(-0.04f);
+        center.setGravity(Gravity.CENTER_HORIZONTAL);
+        center.setPadding(0, dp(122), 0, 0);
+        tvNum = Dz.t(this, num, 36, Dz.ink(), 700);
+        tvNum.setLetterSpacing(-0.03f);
         tvNum.setSingleLine(true);
-        center.addView(tvNum);
+        tvNum.setGravity(Gravity.CENTER);
+        center.addView(tvNum, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT));
         tvUnit = Dz.t(this, unit, 13, Dz.mut(), 600);
         tvUnit.setSingleLine(true);
-        center.addView(tvUnit, Dz.mw(this, 4));
+        tvUnit.setGravity(Gravity.CENTER);
+        center.addView(tvUnit, Dz.mw(this, 0));
         gf.addView(center, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.MATCH_PARENT));
-        LinearLayout.LayoutParams glp = new LinearLayout.LayoutParams(dp(200), dp(200));
+        LinearLayout.LayoutParams glp = new LinearLayout.LayoutParams(dp(220), dp(205));
         glp.gravity = Gravity.CENTER_HORIZONTAL;
         glp.topMargin = dp(6);
         card.addView(gf, glp);
@@ -422,7 +426,7 @@ public class NetTestActivity extends android.app.Activity {
         livePeak = 0;
         tvInfo.setText("");
         liveLine.setSeries(new double[0], PH_POINTS[p], false);
-        gauge.setProgress(0f, false);
+        gauge.setProgress(0f, true);
         paintChips(p);
         final Runnable swap = new Runnable() {
             @Override public void run() {
@@ -455,11 +459,19 @@ public class NetTestActivity extends android.app.Activity {
         return a;
     }
 
+    /** Posisi jarum 0..1: ping 0..300 ms (akar), kecepatan 1..1000 Mbps (skala log). */
+    private static float fracFor(int ph, double v) {
+        if (v <= 0) return 0f;
+        double f = ph == 0 ? Math.sqrt(Math.min(1.0, v / 300.0))
+                : Math.log10(1.0 + v) / Math.log10(1001.0);
+        return (float) Math.max(0.0, Math.min(1.0, f));
+    }
+
     private void pushLive(double v, float progress) {
         if (phase < 0) return;
         live.add(v);
         liveLine.setSeries(toArray(live), PH_POINTS[phase], false);
-        gauge.setProgress(progress, true);
+        if (v >= 0) gauge.setProgress(fracFor(phase, v), true);
         if (phase == 0) {
             double sum = 0;
             int n = 0;
@@ -545,8 +557,10 @@ public class NetTestActivity extends android.app.Activity {
             final NetProbe.Stats ps0 = o.ps;
             ui(r, new Runnable() {
                 @Override public void run() {
-                    if (phase == 0 && ps0.ok > 0) tvNum.setText(String.valueOf(Math.round(ps0.avg)));
-                    gauge.setProgress(1f, true);
+                    if (phase == 0 && ps0.ok > 0) {
+                        tvNum.setText(String.valueOf(Math.round(ps0.avg)));
+                        gauge.setProgress(fracFor(0, ps0.avg), true);
+                    }
                 }
             });
             SystemClock.sleep(350);
@@ -974,7 +988,7 @@ public class NetTestActivity extends android.app.Activity {
             @Override public void run() {
                 if (phase != 1 && phase != 2) return;
                 tvNum.setText(speedText(shownFinal));
-                gauge.setProgress(1f, true);
+                gauge.setProgress(shownFinal >= 0 ? fracFor(phase, shownFinal) : 0f, true);
             }
         });
         return shownFinal;
