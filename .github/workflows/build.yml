@@ -22,14 +22,44 @@ jobs:
         with:
           gradle-version: 8.7
 
+      - name: Siapkan nomor versi dan kunci tanda tangan
+        env:
+          KS_B64: ${{ secrets.KEYSTORE_B64 }}
+          KS_PASS: ${{ secrets.KEYSTORE_PASSWORD }}
+        run: |
+          echo "GB_VERSION_CODE=$((100 + GITHUB_RUN_NUMBER))" >> "$GITHUB_ENV"
+          echo "GB_VERSION_NAME=3.0.${GITHUB_RUN_NUMBER}" >> "$GITHUB_ENV"
+          if [ -n "$KS_B64" ] && [ -n "$KS_PASS" ]; then
+            echo "$KS_B64" | base64 -d > "$RUNNER_TEMP/gameboost.keystore"
+            echo "GB_KEYSTORE=$RUNNER_TEMP/gameboost.keystore" >> "$GITHUB_ENV"
+            echo "GB_KEY_PASSWORD=$KS_PASS" >> "$GITHUB_ENV"
+            echo "Kunci tetap dipakai."
+          else
+            echo "::warning::Secret KEYSTORE_B64 / KEYSTORE_PASSWORD belum ada: APK memakai kunci debug biasa."
+          fi
+
       - name: Build debug APK
         run: gradle assembleDebug --stacktrace
+
+      - name: Buat version.json
+        run: |
+          APK=app/build/outputs/apk/debug/app-debug.apk
+          APKSIGNER=$(ls "$ANDROID_HOME"/build-tools/*/apksigner | sort -V | tail -1)
+          CERT=$("$APKSIGNER" verify --print-certs "$APK" | grep -m1 "certificate SHA-256 digest" | awk '{print $NF}')
+          [ -n "$CERT" ] || { echo "Gagal membaca sidik jari tanda tangan"; exit 1; }
+          NOTES=$(git log -1 --pretty=%s)
+          jq -n --argjson code "$GB_VERSION_CODE" --arg name "$GB_VERSION_NAME" --arg cert "$CERT" \
+            --arg notes "$NOTES" --argjson size "$(stat -c %s "$APK")" \
+            '{code:$code,name:$name,cert:$cert,notes:$notes,size:$size}' > version.json
+          cat version.json
 
       - name: Simpan APK sebagai artifact
         uses: actions/upload-artifact@v4
         with:
           name: GameBoost-apk
-          path: app/build/outputs/apk/debug/app-debug.apk
+          path: |
+            app/build/outputs/apk/debug/app-debug.apk
+            version.json
 
       - name: Terbitkan APK ke halaman Releases
         if: github.ref == 'refs/heads/main'
@@ -39,7 +69,7 @@ jobs:
           cp app/build/outputs/apk/debug/app-debug.apk GameBoost.apk
           gh release delete latest --yes --cleanup-tag || true
           sleep 5
-          gh release create latest GameBoost.apk --latest --draft=false \
+          gh release create latest GameBoost.apk version.json --latest --draft=false \
             --title "GameBoost (terbaru)" \
             --notes "APK terbaru hasil build otomatis. Unduh GameBoost.apk lalu pasang di HP." \
             --target "${{ github.sha }}"

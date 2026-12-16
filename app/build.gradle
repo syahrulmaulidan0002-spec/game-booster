@@ -10,8 +10,21 @@ android {
         applicationId "com.gameboost.app"
         minSdk 24          // Android 7.0 (syarat library Shizuku), masih mencakup HP lama
         targetSdk 35       // Android 15 (juga berjalan di Android 16 dan HyperOS)
-        versionCode 3
-        versionName "3.0"
+        // CI mengisi nomor versi (naik tiap build) lewat variabel lingkungan; build lokal tetap 3 / 3.0
+        versionCode (System.getenv("GB_VERSION_CODE") ? System.getenv("GB_VERSION_CODE").toInteger() : 3)
+        versionName (System.getenv("GB_VERSION_NAME") ?: "3.0")
+    }
+
+    // Kunci tanda tangan tetap (dari GitHub Secrets). Tanpa itu, build memakai kunci debug biasa.
+    signingConfigs {
+        gameboost {
+            if (System.getenv("GB_KEYSTORE")) {
+                storeFile file(System.getenv("GB_KEYSTORE"))
+                storePassword System.getenv("GB_KEY_PASSWORD")
+                keyAlias "gameboost"
+                keyPassword System.getenv("GB_KEY_PASSWORD")
+            }
+        }
     }
 
     buildFeatures {
@@ -19,6 +32,9 @@ android {
     }
 
     buildTypes {
+        debug {
+            if (System.getenv("GB_KEYSTORE")) signingConfig signingConfigs.gameboost
+        }
         release {
             minifyEnabled false
         }

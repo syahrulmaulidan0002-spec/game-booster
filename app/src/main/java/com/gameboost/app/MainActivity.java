@@ -161,6 +161,7 @@ public class MainActivity extends Activity {
             recreate();   // tema diganti dari Pengaturan: bangun ulang beranda
             return;
         }
+        Updater.autoCheck(this);
         PermKit.resume(this);
         GameService.syncWatch(this);
         tvGreet.setText(greeting());

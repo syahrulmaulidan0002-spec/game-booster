@@ -182,6 +182,15 @@ public class SettingsActivity extends Activity {
                 "Game dibuka di jendela kecil. Masih eksperimen.", "freeform");
         c.addView(adv, Dz.mw(this, 0));
 
+        // pembaruan
+        c.addView(Dz.groupLabel(this, "PEMBARUAN"));
+        LinearLayout upd = SetelanKit.card(this);
+        navRow(upd, R.drawable.dz_download, Dz.OK, "Cek pembaruan",
+                "Terpasang: " + Updater.installedName(this), new Runnable() {
+                    @Override public void run() { Updater.manualCheck(SettingsActivity.this); }
+                });
+        c.addView(upd, Dz.mw(this, 0));
+
         // bantuan
         c.addView(Dz.groupLabel(this, "BANTUAN"));
         LinearLayout help = SetelanKit.card(this);
