@@ -533,7 +533,28 @@ final class Dz {
             ImageView ic = new ImageView(a);
             ic.setImageResource(TAB_ICON[i]);
             ic.setColorFilter(col);
-            pill.addView(ic, new FrameLayout.LayoutParams(dp(a, 22), dp(a, 22), Gravity.CENTER));
+            pill.addView(ic, new FrameLayout.LayoutParams(dp(a, 24), dp(a, 24), Gravity.CENTER));
+            if (on && Motion.enabled(a)) {
+                ic.setScaleX(0.7f);
+                ic.setScaleY(0.7f);
+                pill.setAlpha(0f);
+                pill.setScaleX(0.8f);
+                pill.animate().alpha(1f).scaleX(1f).setDuration(260).setInterpolator(Motion.IOS).start();
+                ic.animate().scaleX(1f).scaleY(1f).setDuration(420).setStartDelay(40)
+                        .setInterpolator(new android.view.animation.OvershootInterpolator(2.2f)).start();
+            }
+            final ImageView icRef = ic;
+            item.setOnTouchListener((v, ev) -> {
+                if (!Motion.enabled(a)) return false;
+                int act = ev.getActionMasked();
+                if (act == android.view.MotionEvent.ACTION_DOWN) {
+                    icRef.animate().scaleX(0.82f).scaleY(0.82f).setDuration(90).start();
+                } else if (act == android.view.MotionEvent.ACTION_UP || act == android.view.MotionEvent.ACTION_CANCEL) {
+                    icRef.animate().scaleX(1f).scaleY(1f).setDuration(260)
+                            .setInterpolator(new android.view.animation.OvershootInterpolator(2f)).start();
+                }
+                return false;
+            });
             item.addView(pill, new LinearLayout.LayoutParams(dp(a, 56), dp(a, 30)));
             TextView t = t(a, TAB_NAME[i], 10.5f, col, 600);
             t.setSingleLine(true);
@@ -542,7 +563,6 @@ final class Dz {
             tl.topMargin = dp(a, 3);
             item.addView(t, tl);
             item.setOnClickListener(v -> Ui.goTab(a, idx));
-            Motion.press(item);
             bar.addView(item, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
         }
         wrap.addView(bar);
