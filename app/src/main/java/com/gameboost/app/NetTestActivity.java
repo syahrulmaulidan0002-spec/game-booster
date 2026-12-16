@@ -469,6 +469,7 @@ public class NetTestActivity extends android.app.Activity {
 
     private void pushLive(double v, float progress) {
         if (phase < 0) return;
+        if (phase == 0 && v >= 0) Sfx.play(this, Sfx.TICK);
         live.add(v);
         liveLine.setSeries(toArray(live), PH_POINTS[phase], false);
         if (v >= 0) gauge.setProgress(fracFor(phase, v), true);
@@ -608,6 +609,7 @@ public class NetTestActivity extends android.app.Activity {
 
     private void showDone(Outcome o) {
         phase = -1;
+        Sfx.play(this, Sfx.OK);
         host.removeAllViews();
         NetProbe.Stats ps = o.ps;
         double loss = ps.lossPct();

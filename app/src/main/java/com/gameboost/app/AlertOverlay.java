@@ -397,6 +397,7 @@ final class AlertOverlay {
             if (anim) root.setAlpha(0f);
             wm.addView(root, lp);
             added = true;
+            Sfx.play(app, Sfx.WARN);
             if (anim) {
                 root.animate().alpha(1f).setDuration(400).setInterpolator(Motion.IOS).start();
                 float d = app.getResources().getDisplayMetrics().density;
@@ -517,6 +518,7 @@ final class AlertOverlay {
         if (goAnim != null) goAnim.cancel();
         goAnim = null;
         if (lis != null) lis.onBreakStart();
+        Sfx.play(app, Sfx.REST, true);
 
         toneOn();
         LinearLayout c;

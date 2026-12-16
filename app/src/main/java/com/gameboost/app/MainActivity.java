@@ -133,6 +133,7 @@ public class MainActivity extends Activity {
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+        Sfx.warmUp(this);
         prefs = Prefs.get(this);
         selectedPkg = prefs.getString("game_pkg", null);
         createdDark = Tone.dark;

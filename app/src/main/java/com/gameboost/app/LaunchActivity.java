@@ -131,6 +131,7 @@ public class LaunchActivity extends Activity {
         ramBefore = GameBooster.availMbNow(this);
         buildUi();
         playIntro();
+        Sfx.play(this, Sfx.BOOST);
         ui.postDelayed(new Runnable() {
             @Override public void run() { startWork(); }
         }, d(450));
@@ -462,6 +463,7 @@ public class LaunchActivity extends Activity {
     private void finishUp() {
         if (launched) return;
         sub.setText("Siap main!");
+        Sfx.play(this, Sfx.READY);
         fadeColor(sub, sub.getCurrentTextColor(), Dz.OK);
         // ikon berdenyut sekali: 1 ke 1,08 ke 1 (600 ms)
         iconView.animate().scaleX(1.08f).scaleY(1.08f).setStartDelay(0).setDuration(d(300))

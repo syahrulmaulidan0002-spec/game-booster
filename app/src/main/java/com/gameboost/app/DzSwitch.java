@@ -34,7 +34,9 @@ public class DzSwitch extends View {
 
     public void setChecked(boolean on, boolean animate) {
         if (on == checked && ((on ? 1f : 0f) == pos)) return;
+        boolean changed = on != checked;
         checked = on;
+        if (changed && animate && isAttachedToWindow()) Sfx.play(getContext(), on ? Sfx.ON : Sfx.OFF);
         if (anim != null) anim.cancel();
         if (!animate || !Motion.enabled(getContext()) || !isAttachedToWindow()) {
             pos = on ? 1f : 0f;

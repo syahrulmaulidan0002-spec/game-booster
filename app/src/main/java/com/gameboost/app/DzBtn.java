@@ -3,6 +3,7 @@ package com.gameboost.app;
 import android.content.Context;
 import android.graphics.drawable.GradientDrawable;
 import android.view.Gravity;
+import android.view.View;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.TextView;
@@ -97,5 +98,19 @@ public class DzBtn extends LinearLayout {
 
     public int styleOf() {
         return style;
+    }
+
+    @Override
+    public void setOnClickListener(final OnClickListener l) {
+        if (l == null) {
+            super.setOnClickListener(null);
+            return;
+        }
+        super.setOnClickListener(new OnClickListener() {
+            @Override public void onClick(View v) {
+                Sfx.play(v.getContext(), Sfx.CLICK);
+                l.onClick(v);
+            }
+        });
     }
 }

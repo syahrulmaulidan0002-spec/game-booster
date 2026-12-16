@@ -562,7 +562,10 @@ final class Dz {
                     ViewGroup.LayoutParams.WRAP_CONTENT);
             tl.topMargin = dp(a, 3);
             item.addView(t, tl);
-            item.setOnClickListener(v -> Ui.goTab(a, idx));
+            item.setOnClickListener(v -> {
+                if (idx != sel) Sfx.play(a, Sfx.TAB);
+                Ui.goTab(a, idx);
+            });
             bar.addView(item, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
         }
         wrap.addView(bar);
@@ -587,6 +590,8 @@ final class Dz {
         pill.setBackground(solid(a, 0xFF0F1B33, 13));
         pill.setPadding(dp(a, 14), dp(a, 10), dp(a, 16), dp(a, 10));
         pill.setElevation(dp(a, 6));
+        if (kind == 2) Sfx.play(a, Sfx.WARN);
+        else if (kind == 1) Sfx.play(a, Sfx.OK);
         if (kind == 2) {
             pill.addView(tri(a, 18));
         } else if (kind == 1) {

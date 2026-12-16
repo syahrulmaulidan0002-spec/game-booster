@@ -146,6 +146,9 @@ public class SettingsActivity extends Activity {
         th.setPadding(dp(14), dp(10), dp(14), dp(14));
         theme.addView(th);
         c.addView(theme, Dz.mw(this, 0));
+        LinearLayout snd = SetelanKit.plainCard(this);
+        flagRow(snd, R.drawable.dz_bell, Dz.PRI, "Suara", "Bunyi halus saat mengetuk, mengganti tab, dan notifikasi.", Sfx.PREF);
+        c.addView(snd, Dz.mw(this, 10));
 
         // rekam layar
         c.addView(Dz.groupLabel(this, "REKAM LAYAR"));

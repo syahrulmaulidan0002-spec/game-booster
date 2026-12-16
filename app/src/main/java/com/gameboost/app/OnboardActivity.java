@@ -806,6 +806,7 @@ public class OnboardActivity extends Activity {
         updateProgress();
         if (to == 2) refreshPerms();
         if (to == 3) {
+            Sfx.play(this, Sfx.OK);
             refreshDone();
             startRing(350);
         }
