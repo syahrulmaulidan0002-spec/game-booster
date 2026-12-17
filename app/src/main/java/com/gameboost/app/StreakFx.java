@@ -53,7 +53,7 @@ final class StreakFx extends View {
     private final Paint zapGlowP = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Matrix mx = new Matrix();
     private final RectF rf = new RectF();
-    private Bitmap glowBmp;
+    private Bitmap glowBmp, zapGlowBmp;
     private float glowMargin;       // dp di tiap sisi gambar cahaya
     private Shader bodyShader;
 
@@ -88,9 +88,6 @@ final class StreakFx extends View {
         bodyP.setStrokeWidth(14f);
         bodyP.setStrokeJoin(Paint.Join.ROUND);
         sweepP.setColor(0xA6FFFFFF);
-        zapGlowP.setStyle(Paint.Style.STROKE);
-        zapGlowP.setStrokeJoin(Paint.Join.ROUND);
-        zapGlowP.setColor(StreakStyle.withAlpha(pal.g1, 0.5f));
         zapP.setColor(pal.b1);
     }
 
@@ -136,6 +133,19 @@ final class StreakFx extends View {
         fill.setMaskFilter(new BlurMaskFilter(rad, BlurMaskFilter.Blur.NORMAL));
         c.drawPath(bolt, fill);
         c.drawPath(bolt, edge);
+        // cahaya percikan: bentuk petir kecil diburamkan (drop-shadow 0 0 6px), dibuat sekali
+        float zs = 46f * d, zk = zs / 24f, zm = 12f * d;
+        zapGlowBmp = Bitmap.createBitmap(Math.round(zs + zm * 2f), Math.round(zs + zm * 2f), Bitmap.Config.ARGB_8888);
+        Canvas zc = new Canvas(zapGlowBmp);
+        Paint zp = new Paint(Paint.ANTI_ALIAS_FLAG);
+        zp.setColor(pal.g1);
+        zp.setMaskFilter(new BlurMaskFilter(3f * d / 0.57735f, BlurMaskFilter.Blur.NORMAL));
+        Path zpath = new Path(zap);
+        Matrix zmx = new Matrix();
+        zmx.setScale(zk, zk);
+        zmx.postTranslate(zm, zm);
+        zpath.transform(zmx);
+        zc.drawPath(zpath, zp);
         bodyShader = tier == 5
                 ? new LinearGradient(0, 4f, 0, 128f, new int[]{StreakStyle.HOLO[0], StreakStyle.HOLO[1], StreakStyle.HOLO[2]},
                 new float[]{0f, 0.5f, 1f}, Shader.TileMode.CLAMP)
@@ -295,11 +305,10 @@ final class StreakFx extends View {
             c.translate(ox + tx * d, oy + ty * d);
             c.rotate(z[2]);
             c.scale(sc, sc);
+            zapGlowP.setAlpha(Math.round(op * 255f));
+            c.drawBitmap(zapGlowBmp, -sz / 2f - 12f * d, -sz / 2f - 12f * d, zapGlowP);
             c.translate(-sz / 2f, -sz / 2f);
             c.scale(k, k);
-            zapGlowP.setStrokeWidth(5f);
-            zapGlowP.setAlpha(Math.round(op * 128f));
-            c.drawPath(zap, zapGlowP);
             zapP.setAlpha(Math.round(op * 255f));
             c.drawPath(zap, zapP);
             c.restore();
