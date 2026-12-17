@@ -57,6 +57,11 @@ public class CatatanActivity extends Activity {
     private boolean animate = true;       // animasi masuk (hanya saat pertama dibuka dan saat ganti 7/30 hari)
     private long loadToken = 0;
     private float[] perDayMin = new float[0];
+    private StreakBadge streakBadge;      // lencana streak di header (tersembunyi bila belum ada rentetan)
+    private StreakShare streakShare;
+    private int streakNow = 0;
+    private boolean celebrating = false;
+    private StreakCelebration celebration;
 
     @Override
     protected void attachBaseContext(Context base) {
@@ -73,7 +78,25 @@ public class CatatanActivity extends Activity {
         trash.setContentDescription("Hapus catatan");
         trash.setOnClickListener(v -> confirmDeleteAll());
         trash.setVisibility(View.INVISIBLE);
-        LinearLayout hd = Dz.header(this, null, "Catatan", "Riwayat main", trash);
+        streakShare = new StreakShare(this);
+        streakBadge = new StreakBadge(this);
+        streakBadge.setVisibility(View.GONE);
+        streakBadge.setOnClickListener(v -> {
+            if (streakNow > 0) streakShare.open(streakNow);
+        });
+        streakBadge.setOnLongClickListener(v -> {
+            if (streakNow >= 3) celebrateStreak(streakNow / 3 * 3);
+            return streakNow >= 3;
+        });
+        LinearLayout hdRight = new LinearLayout(this);
+        hdRight.setOrientation(LinearLayout.HORIZONTAL);
+        hdRight.setGravity(Gravity.CENTER_VERTICAL);
+        LinearLayout.LayoutParams bl = StreakBadge.lp(this);
+        bl.setMarginEnd(dp(8) - Math.round(StreakBadge.PAD_DP * getResources().getDisplayMetrics().density));
+        hdRight.addView(streakBadge, bl);
+        hdRight.addView(trash, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT));
+        LinearLayout hd = Dz.header(this, null, "Catatan", "Riwayat main", hdRight);
         pg.content.addView(hd);
 
         seg = new DzSeg(this, new String[]{"7 hari", "30 hari"}, 0, 34, new DzSeg.OnPick() {
@@ -107,6 +130,19 @@ public class CatatanActivity extends Activity {
             return;
         }
         reload();
+    }
+
+    @Override
+    protected void onDestroy() {
+        if (celebration != null) celebration.dismissNow();
+        if (streakShare != null) streakShare.dismiss();
+        super.onDestroy();
+    }
+
+    @Override
+    public void onRequestPermissionsResult(int requestCode, String[] permissions, int[] grantResults) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults);
+        if (streakShare != null) streakShare.onPermission(requestCode, grantResults);
     }
 
     @Override
@@ -157,6 +193,7 @@ public class CatatanActivity extends Activity {
         seg.select(days == 7 ? 0 : 1);
         if (!loaded) return;
         if (!has) {
+            updateStreak(0);
             host.addView(emptyState(), block(0));
             if (animate) Motion.stagger(host, 60);
             firstBuild = false;
@@ -207,7 +244,9 @@ public class CatatanActivity extends Activity {
         }
         perDayMin = perDay;
 
-        host.addView(heroCard(totalMs, prevMs, todayMs, SessionLog.streakDays(all)), block(0));
+        int streak = SessionLog.streakDays(all);
+        updateStreak(streak);
+        host.addView(heroCard(totalMs, prevMs, todayMs), block(0));
         host.addView(chartCard(perDay), block(12));
 
         int sessions = inRange.size();
@@ -227,6 +266,52 @@ public class CatatanActivity extends Activity {
 
         if (animate) Motion.stagger(host, 60);
         firstBuild = false;
+    }
+
+    // ---------------------------------------------------------------- streak
+
+    /** Perbarui lencana di header, lalu rayakan bila rentetan baru mencapai kelipatan 3 hari yang belum dirayakan. */
+    private void updateStreak(int streak) {
+        boolean changed = streak != streakNow;
+        streakNow = streak;
+        if (streak <= 0) {
+            streakBadge.setVisibility(View.GONE);
+            return;
+        }
+        streakBadge.setVisibility(View.VISIBLE);
+        if (changed || streakBadge.days() != streak) streakBadge.setDays(streak, animate);
+        int m = streak / 3 * 3;
+        android.content.SharedPreferences pr = Prefs.get(this);
+        int last = pr.getInt("streak_done", 0);
+        if (streak < last) {                         // rentetan putus lalu mulai lagi
+            last = 0;
+            pr.edit().putInt("streak_done", 0).apply();
+        }
+        if (m >= 3 && m > last && !celebrating) {
+            pr.edit().putInt("streak_done", m).apply();
+            final int mm = m;
+            host.postDelayed(new Runnable() {
+                @Override public void run() {
+                    celebrateStreak(mm);
+                }
+            }, 450);
+        }
+    }
+
+    private void celebrateStreak(final int d) {
+        if (celebrating || isFinishing() || isDestroyed()) return;
+        celebrating = true;
+        celebration = StreakCelebration.show(this, d, new Runnable() {
+            @Override public void run() {
+                streakShare.open(d);
+            }
+        }, new Runnable() {
+            @Override public void run() {
+                celebrating = false;
+                celebration = null;
+            }
+        });
+        if (celebration == null) celebrating = false;
     }
 
     /** Bagi lama sesi ke jam-jam yang dilewatinya (detik per jam, 0..23, menurut jam di HP). */
@@ -334,7 +419,7 @@ public class CatatanActivity extends Activity {
 
     // ---------------------------------------------------------------- hero "hari ini"
 
-    private View heroCard(long totalMs, long prevMs, long todayMs, int streak) {
+    private View heroCard(long totalMs, long prevMs, long todayMs) {
         LinearLayout card = padCard();
         LinearLayout row = new LinearLayout(this);
         row.setOrientation(LinearLayout.HORIZONTAL);
@@ -363,7 +448,7 @@ public class CatatanActivity extends Activity {
             LinearLayout.LayoutParams cl = Dz.wrap(this, 12, 0);
             left.addView(chip, cl);
         }
-        String sub = streak > 0 ? streak + " hari beruntun · " + days + " hari terakhir" : days + " hari terakhir";
+        String sub = days + " hari terakhir";
         left.addView(Dz.t(this, sub, 11.5f, Dz.mut(), 600), Dz.wrap(this, prevMs > 0 ? 8 : 12, 0));
         row.addView(left, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
 
