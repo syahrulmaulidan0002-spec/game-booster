@@ -34,6 +34,8 @@ final class NetGaugeView extends View {
     private float wobble = 0f;      // getar jarum, derajat
     private ValueAnimator anim;
     private ValueAnimator shake;
+    private float z1 = -1f, z2 = -1f;     // batas zona (0..1); -1 = tanpa zona
+    private boolean lowGood = true;
 
     NetGaugeView(Context c) {
         super(c);
@@ -50,6 +52,22 @@ final class NetGaugeView extends View {
         shadowPaint.setStyle(Paint.Style.FILL);
         shadowPaint.setColor(0x26000000);
         hubPaint.setStyle(Paint.Style.FILL);
+    }
+
+    /** Zona warna: b1 dan b2 = batas pecahan busur. lowGood: kecil = bagus (ping), bila tidak besar = bagus (kecepatan). */
+    void setZones(float b1, float b2, boolean lowIsGood) {
+        z1 = b1;
+        z2 = b2;
+        lowGood = lowIsGood;
+        invalidate();
+    }
+
+    private int zoneColor(float f) {
+        if (z1 < 0f) return Dz.PRI;
+        int z;
+        if (lowGood) z = f <= z1 ? Patokan.GOOD : f <= z2 ? Patokan.MID : Patokan.BAD;
+        else z = f >= z2 ? Patokan.GOOD : f >= z1 ? Patokan.MID : Patokan.BAD;
+        return Patokan.color(z);
     }
 
     /** Nilai jarum 0..1. animate = berayun ke nilai baru, bila tidak langsung loncat. */
@@ -130,8 +148,24 @@ final class NetGaugeView extends View {
         trackPaint.setStrokeWidth(w);
         arcPaint.setStrokeWidth(w);
         box.set(cx - r, cy - r, cx + r, cy + r);
-        c.drawArc(box, START, SWEEP, false, trackPaint);
         float v = Math.max(0f, Math.min(1f, shown));
+        if (z1 < 0f) {
+            c.drawArc(box, START, SWEEP, false, trackPaint);
+        } else {
+            // tiga busur zona redup (hijau, kuning, merah) di bawah busur menyala
+            trackPaint.setStrokeCap(Paint.Cap.BUTT);
+            float[] from = lowGood ? new float[]{0f, z1, z2} : new float[]{0f, z1, z2};
+            float[] to = lowGood ? new float[]{z1, z2, 1f} : new float[]{z1, z2, 1f};
+            int[] zc = lowGood ? new int[]{Patokan.GOOD, Patokan.MID, Patokan.BAD}
+                    : new int[]{Patokan.BAD, Patokan.MID, Patokan.GOOD};
+            for (int i = 0; i < 3; i++) {
+                trackPaint.setColor(Dz.tint(Patokan.color(zc[i]), Tone.dark ? 0.30f : 0.26f));
+                c.drawArc(box, START + SWEEP * from[i], SWEEP * (to[i] - from[i]), false, trackPaint);
+            }
+            trackPaint.setStrokeCap(Paint.Cap.ROUND);
+        }
+        int lit = zoneColor(v);
+        arcPaint.setColor(lit);
         if (v > 0.004f) c.drawArc(box, START, SWEEP * v, false, arcPaint);
 
         // garis skala di dalam busur: 31 garis, tiap 5 lebih panjang
@@ -162,16 +196,17 @@ final class NetGaugeView extends View {
         c.translate(0f, 2f * k);
         c.drawPath(needle, shadowPaint);
         c.restore();
-        needlePaint.setColor(Dz.ink());
+        needlePaint.setColor(v > 0.004f ? lit : Dz.ink());
         c.drawPath(needle, needlePaint);
         c.restore();
 
         // poros: lingkaran biru dengan cincin putih dan titik tengah
-        hubPaint.setColor(Dz.PRI);
+        int hubC = v > 0.004f ? lit : Dz.PRI;
+        hubPaint.setColor(hubC);
         c.drawCircle(cx, cy, 10f * k, hubPaint);
         hubPaint.setColor(0xFFFFFFFF);
         c.drawCircle(cx, cy, 5.2f * k, hubPaint);
-        hubPaint.setColor(Dz.PRI);
+        hubPaint.setColor(hubC);
         c.drawCircle(cx, cy, 2.6f * k, hubPaint);
     }
 }

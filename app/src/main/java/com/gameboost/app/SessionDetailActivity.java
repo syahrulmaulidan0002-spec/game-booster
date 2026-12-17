@@ -384,6 +384,9 @@ public class SessionDetailActivity extends Activity {
         head.addView(chartTitle, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
         chartCount = Dz.t(this, "", 11.5f, Dz.mut(), 600);
         head.addView(chartCount);
+        View inf = Patokan.infoButton(this);
+        ((LinearLayout.LayoutParams) inf.getLayoutParams()).leftMargin = dp(8);
+        head.addView(inf);
         card.addView(head);
 
         if (avail.length > 1) {
@@ -398,7 +401,7 @@ public class SessionDetailActivity extends Activity {
         }
 
         chart = new SesiChartView(this);
-        card.addView(chart, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(110)));
+        card.addView(chart, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(170)));
         ((LinearLayout.LayoutParams) chart.getLayoutParams()).topMargin = dp(8);
 
         // terendah, rata-rata, tertinggi
@@ -441,15 +444,20 @@ public class SessionDetailActivity extends Activity {
         if (seg != null) seg.select(pos);
         chartTitle.setText(NAMES[i] + " selama sesi");
         chartCount.setText(SessionLog.count(d) + " sampel");
-        chart.setSeries(d, COLORS[i]);
+        chart.setSeries(d, COLORS[i], i, (int) DIV[i]);
         chart.animateIn();
         int avg = SessionLog.avg(d), mn = SessionLog.min(d), mx = SessionLog.max(d);
         stAvg.setText(fmt(i, avg));
         stMin.setText(fmt(i, mn));
         stMax.setText(fmt(i, mx));
-        boolean fps = i == 0;                        // untuk FPS makin tinggi makin baik
-        stMin.setTextColor(fps ? Dz.WARN : Dz.OK);
-        stMax.setTextColor(fps ? Dz.OK : Dz.WARN);
+        stMin.setTextColor(zoneInk(i, mn, (int) DIV[i]));
+        stAvg.setTextColor(zoneInk(i, avg, (int) DIV[i]));
+        stMax.setTextColor(zoneInk(i, mx, (int) DIV[i]));
+    }
+
+    private static int zoneInk(int series, int v, int div) {
+        if (v < 0) return Dz.ink();
+        return Patokan.color(Patokan.series(series, v / (float) div));
     }
 
     private static String fmt(int series, int v) {

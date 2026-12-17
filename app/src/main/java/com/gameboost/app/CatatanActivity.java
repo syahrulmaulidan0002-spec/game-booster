@@ -492,6 +492,9 @@ public class CatatanActivity extends Activity {
         info.addView(binfo1, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
         binfo2 = Dz.t(this, durShort(Math.round(perDay[sel])), 13.5f, Dz.PRI, 700);
         info.addView(binfo2);
+        View inf = Patokan.infoButton(this);
+        ((LinearLayout.LayoutParams) inf.getLayoutParams()).leftMargin = dp(10);
+        info.addView(inf);
         card.addView(info, Dz.mw(this, 2));
 
         String[] labels = new String[days];
@@ -517,7 +520,7 @@ public class CatatanActivity extends Activity {
             }
         });
         LinearLayout.LayoutParams chl = Dz.mw(this, 14);
-        chl.height = dp(150);
+        chl.height = dp(172);
         card.addView(chart, chl);
         if (animate) chart.animateIn();
 
@@ -696,7 +699,7 @@ public class CatatanActivity extends Activity {
         CatatanHourBars hv = new CatatanHourBars(this);
         hv.setData(perHourSec, best > 0 ? bestStart : -1);
         LinearLayout.LayoutParams hvl = Dz.mw(this, 14);
-        hvl.height = dp(62);
+        hvl.height = dp(78);
         card.addView(hv, hvl);
         if (animate) hv.animateIn();
 

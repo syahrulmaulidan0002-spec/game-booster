@@ -8,6 +8,7 @@ import android.graphics.Paint;
 import android.graphics.Path;
 import android.graphics.RectF;
 import android.graphics.Shader;
+import android.util.TypedValue;
 import android.view.View;
 import android.view.animation.LinearInterpolator;
 
@@ -77,7 +78,7 @@ final class CatatanHourBars extends View {
         int hi1 = dark ? 0xFF1E6FE0 : 0xFF1A6BDB;
         for (int i = 0; i < 24; i++) {
             float frac = mx > 0 ? Math.max(secs[i] / (float) mx, 0.06f) : 0.06f;
-            float full = Math.max(4f * d, frac * H);
+            float full = Math.max(4f * d, frac * (H - 15f * d));
             float t = 1f;
             if (elapsed < 1e8f) {
                 t = Math.max(0f, Math.min(1f, (elapsed - (350f + i * 25f)) / 800f));
@@ -99,5 +100,32 @@ final class CatatanHourBars extends View {
             c.drawPath(path, p);
         }
         p.setShader(null);
+
+        // angka (menit) di atas tiga jam terpanjang
+        boolean[] top = new boolean[24];
+        for (int k = 0; k < 3; k++) {
+            int bi = -1;
+            for (int i = 0; i < 24; i++) {
+                if (!top[i] && secs[i] > 0 && (bi < 0 || secs[i] > secs[bi])) bi = i;
+            }
+            if (bi >= 0) top[bi] = true;
+        }
+        if (elapsed > 1e8f || elapsed > 350f + 23 * 25f + 700f) {
+            Paint tp = new Paint(Paint.ANTI_ALIAS_FLAG);
+            tp.setTextAlign(Paint.Align.CENTER);
+            tp.setTextSize(TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, 9.5f, getResources().getDisplayMetrics()));
+            tp.setTypeface(Dz.tf(800));
+            for (int i = 0; i < 24; i++) {
+                if (!top[i]) continue;
+                float frac = mx > 0 ? Math.max(secs[i] / (float) mx, 0.06f) : 0.06f;
+                float full = Math.max(4f * d, frac * (H - 15f * d));
+                boolean hl = hlStart >= 0 && i >= hlStart && i < hlStart + 3;
+                tp.setColor(hl ? Dz.PRI : Dz.mut());
+                long m = Math.round(secs[i] / 60.0);
+                String tx = m >= 60 ? SessionLog.dec1(m / 60.0).replace('.', ',') + "j" : m + "m";
+                float cx = Math.max(10f * d, Math.min(W - 10f * d, i * (bw + gap) + bw / 2f));
+                c.drawText(tx, cx, H - full - 4f * d, tp);
+            }
+        }
     }
 }

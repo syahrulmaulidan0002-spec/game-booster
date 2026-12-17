@@ -426,6 +426,10 @@ public class NetTestActivity extends android.app.Activity {
         livePeak = 0;
         tvInfo.setText("");
         liveLine.setSeries(new double[0], PH_POINTS[p], false);
+        if (p == 0) gauge.setZones(fracFor(0, 70), fracFor(0, 130), true);
+        else if (p == 1) gauge.setZones(fracFor(1, 8), fracFor(1, 25), false);
+        else gauge.setZones(fracFor(1, 2), fracFor(1, 5), false);
+        liveLine.setMode(p);
         gauge.setProgress(0f, true);
         paintChips(p);
         final Runnable swap = new Runnable() {
@@ -699,6 +703,7 @@ public class NetTestActivity extends android.app.Activity {
         }
         NetLineView lv = new NetLineView(this);
         lv.setSeries(pv, pv.length, true);
+        lv.setMode(0);
         LinearLayout.LayoutParams lvl = new LinearLayout.LayoutParams(MATCH, dp(84));
         lvl.topMargin = dp(10);
         gc.addView(lv, lvl);

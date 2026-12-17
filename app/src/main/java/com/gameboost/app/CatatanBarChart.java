@@ -130,6 +130,13 @@ final class CatatanBarChart extends View {
         return super.performClick();
     }
 
+    private static String dur(float min) {
+        int m = Math.round(min);
+        if (m < 60) return m + " m";
+        float h = min / 60f;
+        return (Math.abs(h - Math.round(h)) < 0.05f ? String.valueOf(Math.round(h)) : SessionLog.dec1(h).replace('.', ',')) + " j";
+    }
+
     @Override
     protected void onDraw(Canvas c) {
         int n = vals.length;
@@ -137,14 +144,30 @@ final class CatatanBarChart extends View {
         if (n == 0 || W <= 0f || H <= 0f) return;
         boolean dark = Tone.dark;
 
-        float top = 18f * d;
+        float top = 22f * d;
         float base = H - 19f * d;          // label 14 dp + jarak 5 dp
         float zone = base - top;
+        float scaleMax = Math.max(max, 150f);   // supaya garis batas sehat 2 jam selalu terlihat
 
+        // garis bantu: atas dan tengah
         gridP.setColor(Dz.line());
         c.drawLine(0f, top, W, top, gridP);
-        float y2 = 0.57f * H;
-        c.drawLine(0f, y2, W, y2, gridP);
+        float yh = base - 120f / scaleMax * zone;
+        // garis batas sehat 2 jam
+        Paint.FontMetrics fm0 = lblP.getFontMetrics();
+        gridP.setColor(Dz.tint(Dz.OK, 0.85f));
+        c.drawLine(0f, yh, W, yh, gridP);
+        lblP.setTextAlign(Paint.Align.RIGHT);
+        lblP.setTypeface(Dz.tf(700));
+        lblP.setColor(Dz.OK);
+        String hl = "batas sehat 2 j";
+        float tw = lblP.measureText(hl);
+        barP.setShader(null);
+        barP.setColor(Dz.cardSolid());
+        barP.setAlpha(210);
+        c.drawRect(W - tw - 6f * d, yh - 7f * d, W, yh + 7f * d, barP);
+        c.drawText(hl, W - 2f * d, yh - (fm0.ascent + fm0.descent) / 2f, lblP);
+        lblP.setTextAlign(Paint.Align.CENTER);
 
         float gap = (thirty ? 2f : 7f) * d;
         float colW = (W - gap * (n - 1)) / n;
@@ -152,13 +175,11 @@ final class CatatanBarChart extends View {
         float rBot = (thirty ? 1f : 3f) * d;
         float minH = (thirty ? 2f : 3f) * d;
         float[] radii = {rTop, rTop, rTop, rTop, rBot, rBot, rBot, rBot};
-        int plain = dark ? 0x4D78AFFF : 0xFFB9D5FA;
-        int hi0 = dark ? 0xFF4DA0FF : 0xFF3C93FA;
-        int hi1 = dark ? 0xFF1E6FE0 : 0xFF1A6BDB;
 
+        float selTop = 0f, selX = 0f;
         for (int i = 0; i < n; i++) {
             float v = vals[i];
-            float pct = max > 0f ? Math.max(v / max, v > 0f ? 0.04f : 0.02f) : 0.02f;
+            float pct = Math.max(v / scaleMax, v > 0f ? 0.03f : 0.015f);
             float p = 1f;
             if (elapsed < 1e8f) {
                 float t = (elapsed - (200f + i * step())) / DUR;
@@ -167,20 +188,48 @@ final class CatatanBarChart extends View {
             float h = Math.max(minH, pct * zone * p);
             float x0 = i * (colW + gap);
             rect.set(x0, base - h, x0 + colW, base);
-            boolean on = i == n - 1 || i == sel;
-            if (on) {
-                barP.setShader(new LinearGradient(0f, base - h, 0f, base, hi0, hi1, Shader.TileMode.CLAMP));
+            boolean on = i == sel;
+            int zc = Patokan.color(Patokan.play(v));
+            if (v <= 0f) {
+                barP.setShader(null);
+                barP.setColor(Dz.track());
+            } else if (on) {
+                barP.setShader(new LinearGradient(0f, base - h, 0f, base, Dz.tint(zc, 1f), Dz.tint(zc, 0.78f), Shader.TileMode.CLAMP));
                 barP.setColor(0xFFFFFFFF);
             } else {
                 barP.setShader(null);
-                barP.setColor(plain);
+                barP.setColor(Dz.tint(zc, dark ? 0.42f : 0.5f));
             }
-            barP.setAlpha(v <= 0f ? Math.round(barP.getAlpha() * 0.4f) : barP.getAlpha());
             path.reset();
             path.addRoundRect(rect, radii, Path.Direction.CW);
             c.drawPath(path, barP);
+            if (on) { selTop = base - h; selX = x0 + colW / 2f; }
+
+            // angka di atas batang (7 hari: semua; 30 hari: lewat gelembung)
+            if (!thirty && p > 0.95f && v > 0f) {
+                lblP.setTextSize(TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, 10f, getResources().getDisplayMetrics()));
+                lblP.setTypeface(Dz.tf(on ? 800 : 700));
+                lblP.setColor(on ? zc : Dz.mut());
+                c.drawText(dur(v), x0 + colW / 2f, base - h - 5f * d, lblP);
+                lblP.setTextSize(TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, 10.5f, getResources().getDisplayMetrics()));
+            }
         }
         barP.setShader(null);
+
+        // gelembung nilai batang terpilih pada tampilan 30 hari
+        if (thirty && sel >= 0 && sel < n && vals[sel] > 0f) {
+            String tx = dur(vals[sel]);
+            lblP.setTypeface(Dz.tf(800));
+            float bw = lblP.measureText(tx) + 14f * d, bh = 19f * d;
+            float bx = Math.max(0f, Math.min(W - bw, selX - bw / 2f));
+            float by = Math.max(0f, selTop - 6f * d - bh);
+            barP.setColor(Dz.ink());
+            rect.set(bx, by, bx + bw, by + bh);
+            c.drawRoundRect(rect, 7f * d, 7f * d, barP);
+            lblP.setColor(Tone.dark ? 0xFF0E1B33 : 0xFFFFFFFF);
+            Paint.FontMetrics f2 = lblP.getFontMetrics();
+            c.drawText(tx, bx + bw / 2f, by + bh / 2f - (f2.ascent + f2.descent) / 2f, lblP);
+        }
 
         if (!thirty && labels.length == n) {
             Paint.FontMetrics fm = lblP.getFontMetrics();

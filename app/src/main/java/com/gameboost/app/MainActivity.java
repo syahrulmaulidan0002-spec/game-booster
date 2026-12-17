@@ -1269,6 +1269,18 @@ public class MainActivity extends Activity {
             rect.set(cx - r, cy - r, cx + r, cy + r);
             c.drawArc(rect, 0, 360, false, track);
             if (shown > 0.01f) c.drawArc(rect, -90, 360f * shown / 100f, false, arc);
+            // takik patokan: 60 = cukup, 80 = siap
+            cap.setStyle(Paint.Style.STROKE);
+            cap.setStrokeWidth(1.6f * d);
+            cap.setColor(Tone.dark ? 0xFF14264F : 0xFFFFFFFF);
+            for (int m = 0; m < 2; m++) {
+                double a = Math.toRadians(-90 + 360 * (m == 0 ? 0.6 : 0.8));
+                float r1 = r - 5.5f * d, r2 = r + 5.5f * d;
+                c.drawLine(cx + (float) Math.cos(a) * r1, cy + (float) Math.sin(a) * r1,
+                        cx + (float) Math.cos(a) * r2, cy + (float) Math.sin(a) * r2, cap);
+            }
+            cap.setStyle(Paint.Style.FILL);
+            cap.setColor(Dz.mut());
             float numSize = 36 * d, capSize = 13 * d;
             float block = numSize + 4 * d + capSize;
             float top = (h - block) / 2f;
