@@ -144,7 +144,7 @@ public class RekamActivity extends Activity {
 
         startBtn = new DzBtn(this, DzBtn.PRIMARY, "Mulai rekam", R.drawable.dz_record, true);
         startBtn.setOnClickListener(new View.OnClickListener() {
-            @Override public void onClick(View v) { onStart(); }
+            @Override public void onClick(View v) { startRecord(); }
         });
         box.addView(startBtn, Dz.mw(this, 16));
         stopBtn = new DzBtn(this, DzBtn.DANGER, "Berhenti dan simpan", R.drawable.dz_stop, true);
@@ -257,7 +257,7 @@ public class RekamActivity extends Activity {
 
     // ------------------------------------------------------------------------------ aksi
 
-    private void onStart() {
+    private void startRecord() {
         if (RecordService.active) return;
         startAskedAt = System.currentTimeMillis();
         audioWarned = false;
