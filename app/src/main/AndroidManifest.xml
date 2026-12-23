@@ -143,6 +143,10 @@
             android:name=".AboutActivity"
             android:exported="false" />
 
+        <activity
+            android:name=".RekamActivity"
+            android:exported="false" />
+
         <!-- Penerima koneksi Shizuku -->
         <provider
             android:name="rikka.shizuku.ShizukuProvider"

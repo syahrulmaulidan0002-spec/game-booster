@@ -70,7 +70,8 @@ public class RecordPermActivity extends Activity {
         super.onActivityResult(req, res, data);
         if (req != REQ_PROJ) return;
         if (res == RESULT_OK && data != null) {
-            RecordService.arm(this, res, data, true);      // simpan izin lalu langsung mulai merekam
+            RecordService.arm(this, res, data, true,
+                    getIntent().getBooleanExtra(RecordService.EX_ONESHOT, false));   // simpan izin lalu langsung mulai merekam
             finish();
         } else {
             fail("Izin rekam ditolak");

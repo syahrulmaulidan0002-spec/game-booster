@@ -56,6 +56,8 @@ public class RecordService extends Service {
     static final String EX_DATA = "data";
     static final String EX_GAME = "game";
     static final String EX_MIC = "mic";
+    static final String EX_ONESHOT = "oneshot";              // rekam sekali dari layar Rekam layar (izin dilepas setelah berhenti)
+    static final String PREF_FPS = "rec_fps";                // 30 atau 60
     static final String PREF_PRESET = "rec_preset";          // 0 Lancar, 1 Seimbang, 2 Tajam
     static final String PREF_FULLSCALE = "rec_fullscale";    // resolusi game 100% saat merekam
     static final String PREF_LOWHZ = "rec_lowhz";            // kunci layar 60 Hz saat merekam
@@ -70,7 +72,6 @@ public class RecordService extends Service {
     private static final String CHANNEL = "gameboost_rec";
     private static final int NOTIF_ID = 31;
     private static final int RATE = 44100;
-    private static final int FPS = 30;
 
     interface Listener {
         void onStarted(boolean withAudio);
@@ -80,6 +81,8 @@ public class RecordService extends Service {
     static volatile boolean active = false;     // sedang merekam
     static volatile boolean armed = false;      // izin rekam layar sudah dipegang (siap merekam)
     static volatile long startedAt = 0;
+    static volatile int curFps = 30;            // FPS yang benar-benar dipakai rekaman terakhir
+    static volatile boolean fpsFellBack = false; // true bila 60 FPS diminta tapi HP hanya mampu 30
     static volatile Listener listener;
     private static final Handler MAIN = new Handler(Looper.getMainLooper());
 
@@ -89,8 +92,13 @@ public class RecordService extends Service {
 
     /** Simpan izin rekam layar di awal sesi, supaya merekam nanti tidak perlu pindah layar. */
     static void arm(Context c, int code, Intent data, boolean autostart) {
+        arm(c, code, data, autostart, false);
+    }
+
+    static void arm(Context c, int code, Intent data, boolean autostart, boolean oneShot) {
         Intent i = new Intent(c, RecordService.class).setAction(ACTION_ARM)
-                .putExtra(EX_CODE, code).putExtra(EX_DATA, data).putExtra(EX_AUTOSTART, autostart);
+                .putExtra(EX_CODE, code).putExtra(EX_DATA, data).putExtra(EX_AUTOSTART, autostart)
+                .putExtra(EX_ONESHOT, oneShot);
         if (Build.VERSION.SDK_INT >= 26) c.startForegroundService(i); else c.startService(i);
     }
 
@@ -140,6 +148,7 @@ public class RecordService extends Service {
     private volatile boolean starting = false;
     private volatile boolean fgOn = false;
     private volatile boolean audioDropped = false;
+    private volatile boolean oneShot = false;
 
     @Override
     public int onStartCommand(final Intent intent, int flags, int startId) {
@@ -188,6 +197,7 @@ public class RecordService extends Service {
             return;
         }
         armed = true;
+        oneShot = intent.getBooleanExtra(EX_ONESHOT, false);
         if (intent.getBooleanExtra(EX_AUTOSTART, false)) startRecording();
     }
 
@@ -275,7 +285,9 @@ public class RecordService extends Service {
         float k = Math.min(1f, target / (float) Math.min(dm.widthPixels, dm.heightPixels));
         int w = Math.max(2, Math.round(dm.widthPixels * k) & ~1);
         int h = Math.max(2, Math.round(dm.heightPixels * k) & ~1);
-        int bitrate = (int) Math.max(1_500_000L, Math.min(30_000_000L, (long) (w * (long) h * FPS * 0.2)));
+        int want = Prefs.get(this).getInt(PREF_FPS, 30) >= 60 ? 60 : 30;
+        int fps = want;
+        int bitrate = bitrateFor(w, h, fps);
 
         // Pilih encoder perangkat keras dan sesuaikan ukuran/bitrate dengan batas encoder itu.
         MediaCodecInfo ci = pickEncoder();
@@ -291,61 +303,33 @@ public class RecordService extends Service {
                 }
                 w = Math.max(wa, w - w % wa);
                 h = Math.max(ha, h - h % ha);
-                bitrate = Math.max(vc.getBitrateRange().getLower(), Math.min(vc.getBitrateRange().getUpper(), bitrate));
             } catch (Throwable ignored) {
             }
         }
-
-        // Coba dari pengaturan terlengkap sampai paling sederhana; encoder yang menolak satu kunci
-        // tidak boleh menggagalkan rekaman.
-        Throwable last = null;
-        for (int level = 0; level < 3 && vEnc == null; level++) {
-            MediaFormat vf = MediaFormat.createVideoFormat("video/avc", w, h);
-            vf.setInteger(MediaFormat.KEY_COLOR_FORMAT, MediaCodecInfo.CodecCapabilities.COLOR_FormatSurface);
-            vf.setInteger(MediaFormat.KEY_BIT_RATE, bitrate);
-            vf.setInteger(MediaFormat.KEY_FRAME_RATE, FPS);
-            vf.setInteger(MediaFormat.KEY_I_FRAME_INTERVAL, 2);
-            if (level <= 1) {
-                vf.setLong(MediaFormat.KEY_REPEAT_PREVIOUS_FRAME_AFTER, 100_000L);
-                if (Build.VERSION.SDK_INT >= 24) {      // warna sesuai standar layar HP (BT.709)
-                    vf.setInteger(MediaFormat.KEY_COLOR_STANDARD, MediaFormat.COLOR_STANDARD_BT709);
-                    vf.setInteger(MediaFormat.KEY_COLOR_RANGE, MediaFormat.COLOR_RANGE_LIMITED);
-                    vf.setInteger(MediaFormat.KEY_COLOR_TRANSFER, MediaFormat.COLOR_TRANSFER_SDR_VIDEO);
+        // 60 FPS hanya bila encoder perangkat keras HP ini sanggup pada ukuran itu; kalau tidak, 30 FPS.
+        if (fps > 30) {
+            boolean ok = false;
+            if (ci != null) {
+                try {
+                    ok = ci.getCapabilitiesForType("video/avc").getVideoCapabilities()
+                            .areSizeAndRateSupported(w, h, 60.0);
+                } catch (Throwable ignored) {
                 }
-                vf.setInteger(MediaFormat.KEY_BITRATE_MODE, MediaCodecInfo.EncoderCapabilities.BITRATE_MODE_VBR);
             }
-            if (level == 0) {
-                if (Build.VERSION.SDK_INT >= 23) vf.setInteger(MediaFormat.KEY_PRIORITY, 0);
-                if (Build.VERSION.SDK_INT >= 30) vf.setInteger(MediaFormat.KEY_LOW_LATENCY, 1);
-                vf.setFloat("max-fps-to-encoder", (float) FPS);
-                vf.setInteger(MediaFormat.KEY_PROFILE, MediaCodecInfo.CodecProfileLevel.AVCProfileHigh);
-            }
-            MediaCodec c = null;
-            try {
-                c = ci != null ? MediaCodec.createByCodecName(ci.getName()) : MediaCodec.createEncoderByType("video/avc");
-                c.configure(vf, null, null, MediaCodec.CONFIGURE_FLAG_ENCODE);
-                vEnc = c;
-            } catch (Throwable t) {
-                last = t;
-                try { if (c != null) c.release(); } catch (Throwable ignored) { }
-            }
+            if (!ok) fps = 30;
         }
-        if (vEnc == null) {
-            // Terakhir: encoder bawaan sistem (bisa perangkat lunak) dengan pengaturan minimum.
-            MediaFormat vf = MediaFormat.createVideoFormat("video/avc", w, h);
-            vf.setInteger(MediaFormat.KEY_COLOR_FORMAT, MediaCodecInfo.CodecCapabilities.COLOR_FormatSurface);
-            vf.setInteger(MediaFormat.KEY_BIT_RATE, bitrate);
-            vf.setInteger(MediaFormat.KEY_FRAME_RATE, FPS);
-            vf.setInteger(MediaFormat.KEY_I_FRAME_INTERVAL, 2);
-            try {
-                MediaCodec c = MediaCodec.createEncoderByType("video/avc");
-                c.configure(vf, null, null, MediaCodec.CONFIGURE_FLAG_ENCODE);
-                vEnc = c;
-            } catch (Throwable t) {
-                throw new IllegalStateException("encoder " + w + "x" + h + ": "
-                        + (last != null ? last.getClass().getSimpleName() : t.getClass().getSimpleName()));
-            }
+        bitrate = clampBitrate(ci, bitrateFor(w, h, fps));
+
+        try {
+            vEnc = makeEncoder(ci, w, h, bitrate, fps);
+        } catch (Exception e) {
+            if (fps <= 30) throw e;
+            fps = 30;                                   // encoder menolak 60 FPS: ulangi dengan 30 FPS
+            bitrate = clampBitrate(ci, bitrateFor(w, h, fps));
+            vEnc = makeEncoder(ci, w, h, bitrate, fps);
         }
+        curFps = fps;
+        fpsFellBack = want > fps;
         Surface in = vEnc.createInputSurface();
         vEnc.start();
         display = projection.createVirtualDisplay("GameBoost", w, h, dm.densityDpi,
@@ -413,6 +397,78 @@ public class RecordService extends Service {
             aThread.start();
         }
         started(hasAudio);
+    }
+
+    /** Buat encoder H.264: dari pengaturan terlengkap sampai paling sederhana. Melempar bila semuanya ditolak. */
+    private static MediaCodec makeEncoder(MediaCodecInfo ci, int w, int h, int bitrate, int fps) throws Exception {
+        MediaCodec made = null;
+        // Coba dari pengaturan terlengkap sampai paling sederhana; encoder yang menolak satu kunci
+        // tidak boleh menggagalkan rekaman.
+        Throwable last = null;
+        for (int level = 0; level < 3 && made == null; level++) {
+            MediaFormat vf = MediaFormat.createVideoFormat("video/avc", w, h);
+            vf.setInteger(MediaFormat.KEY_COLOR_FORMAT, MediaCodecInfo.CodecCapabilities.COLOR_FormatSurface);
+            vf.setInteger(MediaFormat.KEY_BIT_RATE, bitrate);
+            vf.setInteger(MediaFormat.KEY_FRAME_RATE, fps);
+            vf.setInteger(MediaFormat.KEY_I_FRAME_INTERVAL, 2);
+            if (level <= 1) {
+                vf.setLong(MediaFormat.KEY_REPEAT_PREVIOUS_FRAME_AFTER, 100_000L);
+                if (Build.VERSION.SDK_INT >= 24) {      // warna sesuai standar layar HP (BT.709)
+                    vf.setInteger(MediaFormat.KEY_COLOR_STANDARD, MediaFormat.COLOR_STANDARD_BT709);
+                    vf.setInteger(MediaFormat.KEY_COLOR_RANGE, MediaFormat.COLOR_RANGE_LIMITED);
+                    vf.setInteger(MediaFormat.KEY_COLOR_TRANSFER, MediaFormat.COLOR_TRANSFER_SDR_VIDEO);
+                }
+                vf.setInteger(MediaFormat.KEY_BITRATE_MODE, MediaCodecInfo.EncoderCapabilities.BITRATE_MODE_VBR);
+            }
+            if (level == 0) {
+                if (Build.VERSION.SDK_INT >= 23) vf.setInteger(MediaFormat.KEY_PRIORITY, 0);
+                if (Build.VERSION.SDK_INT >= 30) vf.setInteger(MediaFormat.KEY_LOW_LATENCY, 1);
+                vf.setFloat("max-fps-to-encoder", (float) fps);
+                vf.setInteger(MediaFormat.KEY_PROFILE, MediaCodecInfo.CodecProfileLevel.AVCProfileHigh);
+            }
+            MediaCodec c = null;
+            try {
+                c = ci != null ? MediaCodec.createByCodecName(ci.getName()) : MediaCodec.createEncoderByType("video/avc");
+                c.configure(vf, null, null, MediaCodec.CONFIGURE_FLAG_ENCODE);
+                made = c;
+            } catch (Throwable t) {
+                last = t;
+                try { if (c != null) c.release(); } catch (Throwable ignored) { }
+            }
+        }
+        if (made == null) {
+            // Terakhir: encoder bawaan sistem (bisa perangkat lunak) dengan pengaturan minimum.
+            MediaFormat vf = MediaFormat.createVideoFormat("video/avc", w, h);
+            vf.setInteger(MediaFormat.KEY_COLOR_FORMAT, MediaCodecInfo.CodecCapabilities.COLOR_FormatSurface);
+            vf.setInteger(MediaFormat.KEY_BIT_RATE, bitrate);
+            vf.setInteger(MediaFormat.KEY_FRAME_RATE, fps);
+            vf.setInteger(MediaFormat.KEY_I_FRAME_INTERVAL, 2);
+            try {
+                MediaCodec c = MediaCodec.createEncoderByType("video/avc");
+                c.configure(vf, null, null, MediaCodec.CONFIGURE_FLAG_ENCODE);
+                made = c;
+            } catch (Throwable t) {
+                throw new IllegalStateException("encoder " + w + "x" + h + ": "
+                        + (last != null ? last.getClass().getSimpleName() : t.getClass().getSimpleName()));
+            }
+        }
+        return made;
+    }
+
+    private static int bitrateFor(int w, int h, int fps) {
+        double k = fps > 30 ? 0.14 : 0.2;
+        return (int) Math.max(1_500_000L, Math.min(30_000_000L, (long) (w * (long) h * fps * k)));
+    }
+
+    private static int clampBitrate(MediaCodecInfo ci, int bitrate) {
+        if (ci != null) {
+            try {
+                MediaCodecInfo.VideoCapabilities vc = ci.getCapabilitiesForType("video/avc").getVideoCapabilities();
+                return Math.max(vc.getBitrateRange().getLower(), Math.min(vc.getBitrateRange().getUpper(), bitrate));
+            } catch (Throwable ignored) {
+            }
+        }
+        return bitrate;
     }
 
     private void resetState() {
@@ -626,7 +682,7 @@ public class RecordService extends Service {
         releaseAll(false);
         active = false;
         stopped(false, msg);
-        showForeground(false, false);
+        if (oneShot) disarm(); else showForeground(false, false);
     }
 
     /** Hentikan rekaman, simpan file. Memblokir. Mengembalikan true bila file tersimpan. */
@@ -648,7 +704,8 @@ public class RecordService extends Service {
             @Override public void run() {
                 boolean saved = finishCore();
                 stopped(saved, saved ? "Rekaman tersimpan" : "Rekaman kosong");
-                if (armed) showForeground(false, false);
+                if (oneShot) disarm();                    // rekam sekali: lepaskan izin dan tutup notifikasi
+                else if (armed) showForeground(false, false);
             }
         }).start();
     }
@@ -662,6 +719,7 @@ public class RecordService extends Service {
                     stopped(saved, saved ? "Rekaman tersimpan" : "Rekaman kosong");
                 }
                 armed = false;
+                oneShot = false;
                 MediaProjection p = projection;
                 projection = null;
                 if (p != null) {

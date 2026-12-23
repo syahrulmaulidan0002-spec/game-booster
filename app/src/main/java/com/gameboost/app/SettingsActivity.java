@@ -157,6 +157,12 @@ public class SettingsActivity extends Activity {
                 "Minta izin perekaman sebelum game dibuka.", "rec_arm");
         flagRow(rec, R.drawable.dz_play, Dz.PRI, "Rekam suara game", null, RecordService.PREF_GAME);
         buildMicRow(rec);
+        navRow(rec, R.drawable.dz_record, Dz.BAD, "Perekam layar",
+                "Mulai dan berhenti merekam tanpa membuka game, lihat hasilnya.", new Runnable() {
+            @Override public void run() {
+                startActivity(new Intent(SettingsActivity.this, RekamActivity.class));
+            }
+        });
         c.addView(rec, Dz.mw(this, 0));
 
         // tampilan panel mengambang
@@ -413,6 +419,17 @@ public class SettingsActivity extends Activity {
         blk.addView(resSeg[0], Dz.mw(this, 10));
         blk.addView(Dz.body(this, "Makin tinggi makin tajam, tapi lebih berat. HP lemah: 720p ke bawah.", 12,
                 Dz.mut()), Dz.mw(this, 8));
+
+        blk.addView(Dz.t(this, "Frame rate rekam", 14.5f, Dz.ink(), 600), Dz.mw(this, 18));
+        DzSeg fpsSeg = new DzSeg(this, new String[]{"30 FPS", "60 FPS"},
+                prefs.getInt(RecordService.PREF_FPS, 30) >= 60 ? 1 : 0, 32, new DzSeg.OnPick() {
+            @Override public void pick(int i) {
+                prefs.edit().putInt(RecordService.PREF_FPS, i == 1 ? 60 : 30).apply();
+            }
+        });
+        blk.addView(fpsSeg, Dz.mw(this, 10));
+        blk.addView(Dz.body(this, "60 FPS lebih halus tapi lebih berat. Kalau HP tidak kuat, otomatis memakai 30 FPS.",
+                12, Dz.mut()), Dz.mw(this, 8));
         SetelanKit.add(card, blk);
     }
 
