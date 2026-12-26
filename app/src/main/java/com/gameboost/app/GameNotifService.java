@@ -66,6 +66,11 @@ public class GameNotifService extends NotificationListenerService {
     private static boolean isEssential(Notification n) {
         if (n == null) return false;
         if ((n.flags & Notification.FLAG_ONGOING_EVENT) != 0) return true;
+        if (Notification.CATEGORY_TRANSPORT.equals(n.category)) return true;     // pemutar musik
+        if (n.extras != null) {
+            String tpl = n.extras.getString(Notification.EXTRA_TEMPLATE);
+            if (tpl != null && tpl.endsWith("MediaStyle")) return true;
+        }
         String c = n.category;
         return Notification.CATEGORY_CALL.equals(c) || Notification.CATEGORY_ALARM.equals(c)
                 || Notification.CATEGORY_NAVIGATION.equals(c);

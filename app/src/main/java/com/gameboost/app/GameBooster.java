@@ -238,6 +238,7 @@ final class GameBooster {
         keep.add("com.miui.powerkeeper");
         keep.add("com.xiaomi.xmsf");
         keep.add("com.miui.home");
+        keep.addAll(MusicWatcher.protectedPackages(ctx));   // aplikasi musik yang sedang/pernah memutar lagu
 
         try {
             Intent home = new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME);

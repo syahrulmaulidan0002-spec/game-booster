@@ -121,6 +121,9 @@ public class GameService extends Service {
     private final TextView[] segViews = new TextView[3];
     private int sheetKey = -1;
     private boolean sheetOpen = false, playOpen = false, remindOn = false;
+    private View sheetMusic, musicScrim;
+    private boolean musicOpen = false;
+    private MusicPanel music;
     private long breakAt = 0;
     // Peringatan waktu: lama main nyata (tanpa waktu di luar game, layar mati, atau saat istirahat).
     private static final long BREAK_TICK_MS = 5000;
@@ -201,7 +204,7 @@ public class GameService extends Service {
     };
     private final Runnable autoHide = new Runnable() {
         @Override public void run() {
-            if (sheetOpen || playOpen || remindOn) {
+            if (sheetOpen || playOpen || remindOn || musicOpen) {
                 handler.postDelayed(this, AUTO_HIDE_MS);
                 return;
             }
@@ -411,6 +414,7 @@ public class GameService extends Service {
                     if (root != null && wm != null) wm.removeView(root);
                 } catch (Throwable ignored) {
                 }
+                releaseMusic();
                 root = null;
                 expanded = false;
                 android.widget.Toast.makeText(this, "Panel gagal dibuat: " + e.getClass().getSimpleName()
@@ -474,6 +478,7 @@ public class GameService extends Service {
             } catch (Exception ignored) {
             }
         }
+        releaseMusic();
         root = null;
         expanded = false;
 
@@ -1068,6 +1073,8 @@ public class GameService extends Service {
         wireExtras();
         applyAdapt();
         PanelStyle.apply(root, PanelStyle.opacity(this));
+        music = new MusicPanel(this, root, musicHost);
+        music.start();
         Motion.pressAll(card);
         RecordService.listener = recListener;
         recording = RecordService.active;
@@ -1081,6 +1088,7 @@ public class GameService extends Service {
         try {
             wm.addView(root, lp);
         } catch (Exception e) {
+            releaseMusic();
             root = null;
             return;
         }
@@ -1235,6 +1243,7 @@ public class GameService extends Service {
             }
         });
         refresh();
+        if (music != null) music.onPanelShown();
         scheduleAutoHide(hideAfterMs);
     }
 
@@ -1312,6 +1321,8 @@ public class GameService extends Service {
         tvRemindText = root.findViewById(R.id.tvRemindText);
         sheet = root.findViewById(R.id.sheet);
         sheetPlay = root.findViewById(R.id.sheetPlay);
+        sheetMusic = root.findViewById(R.id.sheetMusic);
+        musicScrim = root.findViewById(R.id.musicScrim);
         sheetScrim = root.findViewById(R.id.sheetScrim);
         remind = root.findViewById(R.id.remind);
         remindCard = root.findViewById(R.id.remindCard);
@@ -1487,6 +1498,7 @@ public class GameService extends Service {
 
     private void openSheet(int k) {
         if (sheet == null) return;
+        closeMusicNow();
         hideRemindNow();
         playOpen = false;
         sheetPlay.setVisibility(View.GONE);
@@ -1541,6 +1553,7 @@ public class GameService extends Service {
 
     private void openPlay() {
         if (sheetPlay == null) return;
+        closeMusicNow();
         hideRemindNow();
         sheetOpen = false;
         sheet.setVisibility(View.GONE);
@@ -1607,6 +1620,7 @@ public class GameService extends Service {
         long sec = Math.max(0, (SystemClock.elapsedRealtime() - sessionStart) / 1000);
         String t = String.format(Locale.US, "%02d:%02d:%02d", sec / 3600, (sec / 60) % 60, sec % 60);
         tvPlay.setText(t);
+        if (music != null) music.tick();
         boolean on = Prefs.flag(this, "breakremind");
         int min = Prefs.get(this).getInt("break_min", 60);
         tvBreakBadge.setText(on ? "Istirahat tiap " + min + " mnt" : "Pengingat mati");
@@ -1641,6 +1655,7 @@ public class GameService extends Service {
 
     private void closeSheets() {
         if (sheet == null) return;
+        if (musicOpen) closeMusicSheet();
         final View open = playOpen ? sheetPlay : (sheetOpen ? sheet : null);
         sheetOpen = false;
         playOpen = false;
@@ -1665,6 +1680,7 @@ public class GameService extends Service {
 
     /** Sembunyikan semua lembar dan pengingat tanpa animasi (panel ditutup). */
     private void hideOverlaysNow() {
+        closeMusicNow();
         sheetOpen = false;
         playOpen = false;
         remindOn = false;
@@ -1681,10 +1697,109 @@ public class GameService extends Service {
         }
     }
 
+    // ---- musik di panel
+
+    private static final long MUSIC_CLOSE_MS = 9000;
+
+    private final MusicPanel.Host musicHost = new MusicPanel.Host() {
+        @Override public void openMusic() { openMusicSheet(); }
+        @Override public void closeMusic() { closeMusicSheet(); }
+        @Override public void musicRestyle() { restyleNow(); }
+        @Override public void musicTouched() { scheduleMusicClose(); }
+        @Override public boolean musicSheetOpen() { return musicOpen; }
+    };
+
+    private final Runnable musicAutoClose = new Runnable() {
+        @Override public void run() { closeMusicSheet(); }
+    };
+
+    private void scheduleMusicClose() {
+        handler.removeCallbacks(musicAutoClose);
+        if (musicOpen) handler.postDelayed(musicAutoClose, MUSIC_CLOSE_MS);
+    }
+
+    /** Gambar ulang warna panel (misalnya ikut sampul lagu). */
+    private void restyleNow() {
+        if (root == null) return;
+        PanelStyle.apply(root, PanelStyle.opacity(this));
+        buildBreakSegs();
+        if (fpsSpark != null) fpsSpark.setColor(PanelStyle.accent(this));
+    }
+
+    private void openMusicSheet() {
+        if (sheetMusic == null || music == null || !expanded) return;
+        hideRemindNow();
+        if (sheetOpen || playOpen) {
+            sheetOpen = false;
+            playOpen = false;
+            sheetKey = -1;
+            sheet.animate().cancel();
+            sheetPlay.animate().cancel();
+            sheet.setVisibility(View.GONE);
+            sheetPlay.setVisibility(View.GONE);
+            sheetScrim.animate().cancel();
+            sheetScrim.setVisibility(View.GONE);
+        }
+        musicOpen = true;
+        music.onSheetOpened();
+        musicScrim.setVisibility(View.VISIBLE);
+        sheetMusic.animate().cancel();
+        sheetMusic.setVisibility(View.VISIBLE);
+        boolean anim = Motion.enabled(this);
+        sheetMusic.setAlpha(anim ? 0f : 1f);
+        sheetMusic.setTranslationY(anim ? dp(260) : 0f);
+        sheetMusic.animate().alpha(1f).translationY(0f).setDuration(anim ? 380 : 0)
+                .setInterpolator(new android.view.animation.OvershootInterpolator(0.5f)).start();
+        handler.removeCallbacks(autoHide);
+        scheduleMusicClose();
+    }
+
+    private void closeMusicSheet() {
+        if (!musicOpen || sheetMusic == null) return;
+        musicOpen = false;
+        handler.removeCallbacks(musicAutoClose);
+        if (music != null) music.onSheetClosed();
+        musicScrim.setVisibility(View.GONE);
+        boolean anim = Motion.enabled(this);
+        final View v = sheetMusic;
+        v.animate().cancel();
+        v.animate().alpha(0f).translationY(dp(260)).setDuration(anim ? 220 : 0)
+                .setInterpolator(new android.view.animation.AccelerateInterpolator(1.2f))
+                .withEndAction(new Runnable() {
+                    @Override public void run() {
+                        if (!musicOpen) v.setVisibility(View.GONE);
+                    }
+                }).start();
+        scheduleAutoHide(AUTO_HIDE_MS);
+    }
+
+    /** Tutup lembar musik seketika, tanpa animasi (dipakai saat lembar lain dibuka). */
+    private void closeMusicNow() {
+        handler.removeCallbacks(musicAutoClose);
+        if (sheetMusic == null) return;
+        boolean was = musicOpen;
+        musicOpen = false;
+        sheetMusic.animate().cancel();
+        sheetMusic.setVisibility(View.GONE);
+        musicScrim.setVisibility(View.GONE);
+        if (was && music != null) music.onSheetClosed();
+    }
+
+    private void releaseMusic() {
+        handler.removeCallbacks(musicAutoClose);
+        musicOpen = false;
+        if (music != null) {
+            music.stop();
+            music = null;
+        }
+        PanelStyle.coverTint = null;
+    }
+
     // ---- pengingat istirahat
 
     private void showRemind(String msg) {
         if (root == null || remind == null) return;
+        closeMusicNow();
         sheetOpen = false;
         playOpen = false;
         sheet.setVisibility(View.GONE);

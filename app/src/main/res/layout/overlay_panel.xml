@@ -78,6 +78,8 @@
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:fontFamily="sans-serif-medium"
+                    android:ellipsize="end"
+                    android:maxLines="1"
                     android:text="GameBoost"
                     android:textColor="#FFFFFF"
                     android:textSize="16sp"
@@ -89,10 +91,20 @@
                     android:layout_marginTop="2dp"
                     android:fontFamily="sans-serif-medium"
                     android:letterSpacing="0.05"
+                    android:ellipsize="end"
+                    android:maxLines="1"
                     android:text="Panel Pengembang"
                     android:textColor="#9AA8C7"
                     android:textSize="11sp" />
             </LinearLayout>
+
+            <com.gameboost.app.MusicChip
+                android:id="@+id/musicChip"
+                android:layout_width="34dp"
+                android:layout_height="34dp"
+                android:layout_marginEnd="8dp"
+                android:contentDescription="Musik"
+                android:visibility="gone" />
 
             <FrameLayout
                 android:id="@+id/btnStop"
@@ -1347,6 +1359,297 @@
                     android:textColor="#FFFFFF"
                     android:textSize="13.5sp"
                     android:textStyle="bold" />
+            </LinearLayout>
+        </LinearLayout>
+
+        <!-- Latar tak terlihat di belakang lembar musik: ketuk di luar untuk menutup, tanpa meredupkan panel -->
+        <View
+            android:id="@+id/musicScrim"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:clickable="true"
+            android:visibility="gone" />
+
+        <!-- Lembar musik: sampul, judul, progres, kontrol -->
+        <LinearLayout
+            android:id="@+id/sheetMusic"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_gravity="bottom"
+            android:layout_margin="10dp"
+            android:clickable="true"
+            android:orientation="vertical"
+            android:padding="16dp"
+            android:visibility="gone">
+
+            <!-- tanpa izin akses notifikasi -->
+            <LinearLayout
+                android:id="@+id/musicNoAccess"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:gravity="center_horizontal"
+                android:orientation="vertical"
+                android:visibility="gone">
+
+                <ImageView
+                    android:id="@+id/musicNoIcon"
+                    android:layout_width="54dp"
+                    android:layout_height="54dp"
+                    android:contentDescription="@null"
+                    android:padding="15dp"
+                    android:src="@drawable/ic_m_note" />
+
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="10dp"
+                    android:fontFamily="sans-serif-medium"
+                    android:text="Tampilkan lagu di panel"
+                    android:textColor="#FFFFFF"
+                    android:textSize="16sp"
+                    android:textStyle="bold" />
+
+                <TextView
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="5dp"
+                    android:gravity="center"
+                    android:text="Beri akses notifikasi supaya GameBoost bisa membaca lagu yang sedang diputar."
+                    android:textColor="#C3CDE6"
+                    android:textSize="12.5sp" />
+
+                <TextView
+                    android:id="@+id/musicGrant"
+                    android:layout_width="match_parent"
+                    android:layout_height="46dp"
+                    android:layout_marginTop="14dp"
+                    android:clickable="true"
+                    android:fontFamily="sans-serif-medium"
+                    android:gravity="center"
+                    android:text="Beri akses"
+                    android:textColor="#FFFFFF"
+                    android:textSize="14sp"
+                    android:textStyle="bold" />
+
+                <TextView
+                    android:id="@+id/musicNoClose"
+                    android:layout_width="match_parent"
+                    android:layout_height="40dp"
+                    android:layout_marginTop="6dp"
+                    android:clickable="true"
+                    android:gravity="center"
+                    android:text="Nanti saja"
+                    android:textColor="#9AA8C7"
+                    android:textSize="13sp" />
+            </LinearLayout>
+
+            <!-- pemutar -->
+            <LinearLayout
+                android:id="@+id/musicMain"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="vertical">
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal">
+
+                    <ImageView
+                        android:id="@+id/musicCover"
+                        android:layout_width="76dp"
+                        android:layout_height="76dp"
+                        android:contentDescription="Sampul lagu"
+                        android:scaleType="centerCrop" />
+
+                    <LinearLayout
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_marginStart="13dp"
+                        android:layout_weight="1"
+                        android:orientation="vertical">
+
+                        <TextView
+                            android:id="@+id/musicTitle"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:ellipsize="marquee"
+                            android:fontFamily="sans-serif-medium"
+                            android:marqueeRepeatLimit="marquee_forever"
+                            android:singleLine="true"
+                            android:text="-"
+                            android:textColor="#FFFFFF"
+                            android:textSize="16sp"
+                            android:textStyle="bold" />
+
+                        <TextView
+                            android:id="@+id/musicArtist"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="3dp"
+                            android:ellipsize="end"
+                            android:maxLines="1"
+                            android:text="-"
+                            android:textColor="#C3CDE6"
+                            android:textSize="12.5sp" />
+                    </LinearLayout>
+
+                    <FrameLayout
+                        android:id="@+id/musicClose"
+                        android:layout_width="38dp"
+                        android:layout_height="38dp"
+                        android:layout_gravity="top"
+                        android:layout_marginStart="8dp"
+                        android:background="@drawable/bg_circle_btn"
+                        android:clickable="true"
+                        android:contentDescription="Tutup">
+
+                        <ImageView
+                            android:layout_width="16dp"
+                            android:layout_height="16dp"
+                            android:layout_gravity="center"
+                            android:contentDescription="@null"
+                            android:src="@drawable/ic_xmark"
+                            android:tint="#EEF3FF" />
+                    </FrameLayout>
+                </LinearLayout>
+
+                <com.gameboost.app.MusicSeek
+                    android:id="@+id/musicSeek"
+                    android:layout_width="match_parent"
+                    android:layout_height="28dp"
+                    android:layout_marginTop="12dp" />
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="horizontal">
+
+                    <TextView
+                        android:id="@+id/musicPos"
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1"
+                        android:text="0:00"
+                        android:textColor="#9AA8C7"
+                        android:textSize="11sp" />
+
+                    <TextView
+                        android:id="@+id/musicDur"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="0:00"
+                        android:textColor="#9AA8C7"
+                        android:textSize="11sp" />
+                </LinearLayout>
+
+                <LinearLayout
+                    android:id="@+id/musicCtl"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="6dp"
+                    android:gravity="center"
+                    android:orientation="horizontal">
+
+                    <FrameLayout
+                        android:id="@+id/musicPrev"
+                        android:layout_width="46dp"
+                        android:layout_height="46dp"
+                        android:clickable="true"
+                        android:contentDescription="Sebelumnya">
+
+                        <ImageView
+                            android:layout_width="22dp"
+                            android:layout_height="22dp"
+                            android:layout_gravity="center"
+                            android:contentDescription="@null"
+                            android:src="@drawable/ic_m_prev" />
+                    </FrameLayout>
+
+                    <FrameLayout
+                        android:id="@+id/musicPlay"
+                        android:layout_width="58dp"
+                        android:layout_height="58dp"
+                        android:layout_marginStart="14dp"
+                        android:layout_marginEnd="14dp"
+                        android:clickable="true"
+                        android:contentDescription="Putar atau jeda">
+
+                        <ImageView
+                            android:id="@+id/musicPlayIc"
+                            android:layout_width="26dp"
+                            android:layout_height="26dp"
+                            android:layout_gravity="center"
+                            android:contentDescription="@null"
+                            android:src="@drawable/ic_m_pause" />
+                    </FrameLayout>
+
+                    <FrameLayout
+                        android:id="@+id/musicNext"
+                        android:layout_width="46dp"
+                        android:layout_height="46dp"
+                        android:clickable="true"
+                        android:contentDescription="Berikutnya">
+
+                        <ImageView
+                            android:layout_width="22dp"
+                            android:layout_height="22dp"
+                            android:layout_gravity="center"
+                            android:contentDescription="@null"
+                            android:src="@drawable/ic_m_next" />
+                    </FrameLayout>
+                </LinearLayout>
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="12dp"
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal">
+
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:letterSpacing="0.08"
+                        android:text="TAMPILAN"
+                        android:textColor="#9AA8C7"
+                        android:textSize="10.5sp" />
+
+                    <LinearLayout
+                        android:id="@+id/musicSeg"
+                        android:layout_width="0dp"
+                        android:layout_height="34dp"
+                        android:layout_marginStart="10dp"
+                        android:layout_weight="1"
+                        android:orientation="horizontal"
+                        android:padding="3dp">
+
+                        <TextView
+                            android:id="@+id/musicSegClear"
+                            android:layout_width="0dp"
+                            android:layout_height="match_parent"
+                            android:layout_weight="1"
+                            android:clickable="true"
+                            android:fontFamily="sans-serif-medium"
+                            android:gravity="center"
+                            android:text="Transparan"
+                            android:textColor="#9AA8C7"
+                            android:textSize="12sp" />
+
+                        <TextView
+                            android:id="@+id/musicSegSolid"
+                            android:layout_width="0dp"
+                            android:layout_height="match_parent"
+                            android:layout_weight="1"
+                            android:clickable="true"
+                            android:fontFamily="sans-serif-medium"
+                            android:gravity="center"
+                            android:text="Jelas"
+                            android:textColor="#9AA8C7"
+                            android:textSize="12sp" />
+                    </LinearLayout>
+                </LinearLayout>
             </LinearLayout>
         </LinearLayout>
 

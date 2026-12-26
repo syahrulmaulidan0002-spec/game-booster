@@ -176,6 +176,28 @@ public class SettingsActivity extends Activity {
         buildColors(colors);
         c.addView(colors, Dz.mw(this, 10));
 
+        // musik di panel
+        c.addView(Dz.groupLabel(this, "MUSIK DI PANEL"));
+        LinearLayout mus = SetelanKit.card(this);
+        flagRow(mus, R.drawable.dz_play, 0xFFBF5AF2, "Tampilkan lagu di panel",
+                "Bulatan sampul kecil di panel. Ketuk untuk membuka pemutar.", "music_on");
+        flagRow(mus, R.drawable.dz_sliders, 0xFF32ADE6, "Tombol kontrol",
+                "Sebelumnya, jeda, berikutnya, dan geser progres.", "music_ctl");
+        flagRow(mus, R.drawable.dz_palette, 0xFFFF9F0A, "Warna panel ikut sampul",
+                "Lampu tepi panel dan aksen mengikuti warna sampul lagu.", "music_tint");
+        flagRow(mus, R.drawable.dz_snow, 0xFF0A9CC4, "Lindungi aplikasi musik",
+                "Aplikasi musik tidak ikut ditutup atau dibekukan saat main.", "music_keep");
+        navRow(mus, R.drawable.dz_bell, Dz.WARN, "Akses notifikasi",
+                "Dibutuhkan untuk membaca lagu. Ketuk untuk membuka pengaturannya.", new Runnable() {
+                    @Override public void run() {
+                        try {
+                            startActivity(new Intent(android.provider.Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS));
+                        } catch (Exception ignored) {
+                        }
+                    }
+                });
+        c.addView(mus, Dz.mw(this, 0));
+
         // lanjutan
         c.addView(Dz.groupLabel(this, "LANJUTAN"));
         LinearLayout adv = SetelanKit.card(this);

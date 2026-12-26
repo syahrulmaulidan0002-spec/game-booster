@@ -83,7 +83,12 @@ final class PanelStyle {
     }
 
     /** Warna sisi panel yang sedang dipilih: satu warna, atau beberapa untuk gradasi. */
+    /** Dua warna dari sampul lagu yang sedang diputar; null bila tidak ada. Hanya diisi selama panel hidup. */
+    static volatile int[] coverTint = null;
+
     static int[] edgeColors(Context c) {
+        int[] ct = coverTint;
+        if (ct != null) return ct;
         android.content.SharedPreferences sp = Prefs.get(c);
         if (sp.getInt(K_MODE, 0) == 2) return AUTO[power(c)];
         if (sp.getInt(K_MODE, 0) == 1) {
