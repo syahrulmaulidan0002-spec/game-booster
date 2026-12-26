@@ -43,6 +43,8 @@ public class SettingsActivity extends Activity {
     private SparkView previewFps;
     private TextView[] previewVals;
     private int previewTick = 0;
+    private MusicPanel previewMusic;
+    private boolean previewMusicOpen = false;
 
     // warna panel
     private DzSeg colorSeg;
@@ -97,7 +99,18 @@ public class SettingsActivity extends Activity {
     @Override
     protected void onPause() {
         ui.removeCallbacks(previewStep);
+        closePreviewMusic(false);
         super.onPause();
+    }
+
+    @Override
+    protected void onDestroy() {
+        ui.removeCallbacks(previewMusicAutoClose);
+        if (previewMusic != null) {
+            previewMusic.stop();
+            previewMusic = null;
+        }
+        super.onDestroy();
     }
 
     @Override
@@ -472,6 +485,7 @@ public class SettingsActivity extends Activity {
                 if (b != null) b.setFraction(v[i] / 100f);
             }
             if (previewFps != null) previewFps.push((float) (58 + 3 * Math.sin(t * 1.3) + 1.5 * Math.sin(t * 3.7)));
+            if (previewMusic != null) previewMusic.tick();
             ui.postDelayed(this, 1300);
         }
     };
@@ -509,6 +523,67 @@ public class SettingsActivity extends Activity {
                 FrameLayout.LayoutParams.WRAP_CONTENT, FrameLayout.LayoutParams.WRAP_CONTENT, Gravity.CENTER);
         previewBox.addView(pr, lp);
         PanelStyle.apply(pr, PanelStyle.DEFAULT);
+
+        if (previewMusic != null) previewMusic.stop();
+        previewMusic = new MusicPanel(this, pr, previewMusicHost, true);
+        previewMusic.start();
+    }
+
+    // ---- musik di pratinjau (lagu contoh, bisa diklik)
+
+    private final Runnable previewMusicAutoClose = new Runnable() {
+        @Override public void run() { closePreviewMusic(true); }
+    };
+
+    private final MusicPanel.Host previewMusicHost = new MusicPanel.Host() {
+        @Override public void openMusic() { openPreviewMusic(); }
+        @Override public void closeMusic() { closePreviewMusic(true); }
+        @Override public void musicRestyle() {
+            if (previewRoot == null) return;
+            PanelStyle.apply(previewRoot, PanelStyle.DEFAULT);
+            if (previewFps != null) previewFps.setColor(PanelStyle.accent(SettingsActivity.this));
+        }
+        @Override public void musicTouched() {
+            ui.removeCallbacks(previewMusicAutoClose);
+            if (previewMusicOpen) ui.postDelayed(previewMusicAutoClose, 9000);
+        }
+        @Override public boolean musicSheetOpen() { return previewMusicOpen; }
+    };
+
+    private void openPreviewMusic() {
+        if (previewRoot == null || previewMusic == null) return;
+        View sheet = previewRoot.findViewById(R.id.sheetMusic);
+        View scrim = previewRoot.findViewById(R.id.musicScrim);
+        previewMusicOpen = true;
+        previewMusic.onSheetOpened();
+        scrim.setVisibility(View.VISIBLE);
+        sheet.animate().cancel();
+        sheet.setVisibility(View.VISIBLE);
+        sheet.setAlpha(0f);
+        sheet.setTranslationY(dp(200));
+        sheet.animate().alpha(1f).translationY(0f).setDuration(300).start();
+        ui.removeCallbacks(previewMusicAutoClose);
+        ui.postDelayed(previewMusicAutoClose, 9000);
+    }
+
+    private void closePreviewMusic(boolean animate) {
+        ui.removeCallbacks(previewMusicAutoClose);
+        if (previewRoot == null || !previewMusicOpen) return;
+        previewMusicOpen = false;
+        final View sheet = previewRoot.findViewById(R.id.sheetMusic);
+        previewRoot.findViewById(R.id.musicScrim).setVisibility(View.GONE);
+        sheet.animate().cancel();
+        if (animate) {
+            sheet.animate().alpha(0f).translationY(dp(200)).setDuration(200)
+                    .withEndAction(new Runnable() {
+                        @Override public void run() {
+                            if (!previewMusicOpen) sheet.setVisibility(View.GONE);
+                        }
+                    }).start();
+        } else {
+            sheet.setVisibility(View.GONE);
+        }
+        if (previewMusic != null) previewMusic.onSheetClosed();
     }
 
     // ---------------------------------------------------------------- warna sisi panel

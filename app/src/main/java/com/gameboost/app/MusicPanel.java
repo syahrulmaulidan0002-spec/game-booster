@@ -2,7 +2,12 @@ package com.gameboost.app;
 
 import android.content.Context;
 import android.content.Intent;
+import android.graphics.Bitmap;
+import android.graphics.Canvas;
 import android.graphics.Color;
+import android.graphics.LinearGradient;
+import android.graphics.Paint;
+import android.graphics.Shader;
 import android.graphics.Outline;
 import android.graphics.drawable.GradientDrawable;
 import android.provider.Settings;
@@ -40,8 +45,16 @@ final class MusicPanel implements MusicWatcher.Listener {
     private final TextView title, artist, pos, dur, segClear, segSolid, grant;
     private final MusicSeek seek;
     private boolean started = false;
+    private final boolean demo;
+    private int[] savedTint;
 
     MusicPanel(Context c, View rootView, Host h) {
+        this(c, rootView, h, false);
+    }
+
+    /** demo = true: lagu contoh untuk pratinjau di Pengaturan (tidak menyentuh pemutar sungguhan). */
+    MusicPanel(Context c, View rootView, Host h, boolean demoMode) {
+        demo = demoMode;
         ctx = c;
         root = rootView;
         host = h;
@@ -108,25 +121,25 @@ final class MusicPanel implements MusicWatcher.Listener {
         play.setOnClickListener(new View.OnClickListener() {
             @Override public void onClick(View v) {
                 host.musicTouched();
-                w.toggle();
+                doToggle();
             }
         });
         prev.setOnClickListener(new View.OnClickListener() {
             @Override public void onClick(View v) {
                 host.musicTouched();
-                w.prev();
+                doPrev();
             }
         });
         next.setOnClickListener(new View.OnClickListener() {
             @Override public void onClick(View v) {
                 host.musicTouched();
-                w.next();
+                doNext();
             }
         });
         seek.setListener(new MusicSeek.Seek() {
             @Override public void onSeek(float frac) {
-                long total = w.duration();
-                if (total > 0) w.seekTo((long) (frac * total));
+                long total = dur();
+                if (total > 0) doSeek((long) (frac * total));
             }
 
             @Override public void onTouching(boolean touching) {
@@ -152,31 +165,42 @@ final class MusicPanel implements MusicWatcher.Listener {
     void start() {
         if (started) return;
         started = true;
-        w.start(this);
+        if (demo) {
+            savedTint = PanelStyle.coverTint;
+            demoInit();
+        } else {
+            w.start(this);
+        }
         update();
     }
 
     void stop() {
         if (!started) return;
         started = false;
+        if (demo) {
+            PanelStyle.coverTint = savedTint;
+            return;
+        }
         w.stop(this);
         PanelStyle.coverTint = null;
     }
 
     /** Panel baru dibuka: izin bisa saja baru diberikan. */
     void onPanelShown() {
-        w.recheck();
+        if (!demo) w.recheck();
         update();
     }
 
     void onSheetOpened() {
-        w.recheck();
+        if (!demo) w.recheck();
         fillSheet();
         chip.setOpen(true);
+        if (demo) update();
     }
 
     void onSheetClosed() {
         chip.setOpen(false);
+        if (demo) update();
     }
 
     @Override
@@ -187,36 +211,124 @@ final class MusicPanel implements MusicWatcher.Listener {
     /** Dipanggil tiap detik saat panel terbuka. */
     void tick() {
         if (!started) return;
-        if (chip.getVisibility() == View.VISIBLE) chip.set(has() ? w.cover() : null, has() ? w.palette() : null,
-                w.playing(), frac(), !access());
+        if (demo && !host.musicSheetOpen()) {
+            update();
+            return;
+        }
+        if (chip.getVisibility() == View.VISIBLE) chip.set(has() ? cover() : null, has() ? pal() : null,
+                playing(), frac(), !access());
         if (host.musicSheetOpen()) updateTimes();
+    }
+
+    // ---------------------------------------------------------------- sumber data (nyata atau contoh)
+
+    private String title() { return demo ? DEMO_TITLE[dTrack] : w.title(); }
+    private String artist() { return demo ? DEMO_ARTIST[dTrack] : w.artist(); }
+    private Bitmap cover() { return demo ? dCover[dTrack] : w.cover(); }
+    private int[] pal() { return demo ? DEMO_PAL[dTrack] : w.palette(); }
+    private boolean playing() { return demo ? dPlaying : w.playing(); }
+    private long dur() { return demo ? DEMO_DUR[dTrack] : w.duration(); }
+    private boolean canPrev() { return demo || w.canPrev(); }
+    private boolean canNext() { return demo || w.canNext(); }
+    private boolean canSeek() { return demo || w.canSeek(); }
+
+    private long position() {
+        if (!demo) return w.position();
+        long p = dPos + (dPlaying ? android.os.SystemClock.elapsedRealtime() - dAt : 0);
+        if (p >= DEMO_DUR[dTrack]) {          // lagu contoh habis: lanjut ke berikutnya
+            dTrack = (dTrack + 1) % DEMO_TITLE.length;
+            dPos = 0;
+            dAt = android.os.SystemClock.elapsedRealtime();
+            return 0;
+        }
+        return p;
+    }
+
+    private void doToggle() {
+        if (!demo) { w.toggle(); return; }
+        dPos = position();
+        dAt = android.os.SystemClock.elapsedRealtime();
+        dPlaying = !dPlaying;
+        update();
+    }
+
+    private void doNext() { if (!demo) w.next(); else demoGo(1); }
+    private void doPrev() { if (!demo) w.prev(); else demoGo(-1); }
+
+    private void doSeek(long ms) {
+        if (!demo) { w.seekTo(ms); return; }
+        dPos = Math.max(0, Math.min(ms, DEMO_DUR[dTrack] - 1000));
+        dAt = android.os.SystemClock.elapsedRealtime();
+    }
+
+    private void demoGo(int step) {
+        int n = DEMO_TITLE.length;
+        dTrack = (dTrack + step + n) % n;
+        dPos = 0;
+        dAt = android.os.SystemClock.elapsedRealtime();
+        dPlaying = true;
+        update();
+    }
+
+    // lagu contoh untuk pratinjau di Pengaturan
+    private static final String[] DEMO_TITLE = {"Malam di Kota", "Langit Biru", "Api Kecil"};
+    private static final String[] DEMO_ARTIST = {"Artis Contoh", "Band Contoh", "Penyanyi Contoh"};
+    private static final long[] DEMO_DUR = {214000L, 187000L, 241000L};
+    private static final int[][] DEMO_PAL = {
+            {0xFFB05CFF, 0xFFFF5C9A}, {0xFF2FA8FF, 0xFF2BE3C4}, {0xFFFF8A3D, 0xFFFF4D4D}};
+    private final Bitmap[] dCover = new Bitmap[3];
+    private int dTrack = 0;
+    private boolean dPlaying = true;
+    private long dPos = 52000L, dAt = 0L;
+
+    private void demoInit() {
+        for (int i = 0; i < dCover.length; i++) dCover[i] = demoCover(DEMO_PAL[i], i);
+        dAt = android.os.SystemClock.elapsedRealtime();
+    }
+
+    private static Bitmap demoCover(int[] c, int seed) {
+        int n = 256;
+        Bitmap b = Bitmap.createBitmap(n, n, Bitmap.Config.ARGB_8888);
+        Canvas cv = new Canvas(b);
+        Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
+        p.setShader(new LinearGradient(0, 0, n, n, c[0], c[1], Shader.TileMode.CLAMP));
+        cv.drawRect(0, 0, n, n, p);
+        p.setShader(null);
+        p.setColor(0x33FFFFFF);
+        cv.drawCircle(n * (0.28f + 0.2f * seed), n * 0.32f, n * 0.30f, p);
+        p.setColor(0x26000000);
+        cv.drawCircle(n * (0.78f - 0.15f * seed), n * 0.82f, n * 0.36f, p);
+        p.setColor(0x55FFFFFF);
+        cv.drawCircle(n * 0.5f, n * 0.5f, n * 0.13f, p);
+        return b;
     }
 
     // ---------------------------------------------------------------- isi
 
     private boolean access() {
-        return GameNotifService.isEnabled(ctx);
+        return demo || GameNotifService.isEnabled(ctx);
     }
 
     private boolean has() {
-        return access() && w.has();
+        return demo || (access() && w.has());
     }
 
     private float frac() {
-        long t = w.duration();
-        return t > 0 ? Math.min(1f, w.position() / (float) t) : 0f;
+        long t = dur();
+        return t > 0 ? Math.min(1f, position() / (float) t) : 0f;
     }
 
     private void update() {
         if (!started) return;
         boolean on = Prefs.flag(ctx, "music_on");
         boolean acc = access();
-        boolean has = acc && w.has();
+        boolean has = demo || (acc && w.has());
         boolean showChip = on && (has || !acc);
         chip.setVisibility(showChip ? View.VISIBLE : View.GONE);
-        int[] pal = has ? w.palette() : null;
-        applyTint(on && has && Prefs.flag(ctx, "music_tint") ? pal : null);
-        if (showChip) chip.set(has ? w.cover() : null, pal, w.playing(), frac(), !acc);
+        int[] pal = has ? pal() : null;
+        boolean tint = on && has && Prefs.flag(ctx, "music_tint") && (!demo || host.musicSheetOpen());
+        applyTint(tint ? pal : null);
+        if (showChip) chip.set(has ? cover() : null, pal, playing(), frac(), !acc);
         if (host.musicSheetOpen()) {
             if (!showChip) host.closeMusic();
             else fillSheet();
@@ -233,7 +345,7 @@ final class MusicPanel implements MusicWatcher.Listener {
     }
 
     private int[] colors() {
-        int[] pal = has() ? w.palette() : null;
+        int[] pal = has() ? pal() : null;
         if (pal != null) return pal;
         int a = PanelStyle.accent(ctx);
         return new int[]{a, a};
@@ -255,31 +367,31 @@ final class MusicPanel implements MusicWatcher.Listener {
         main.setVisibility(acc ? View.VISIBLE : View.GONE);
         theme();
         if (!acc) return;
-        title.setText(w.title().isEmpty() ? "Tidak ada lagu" : w.title());
+        title.setText(title().isEmpty() ? "Tidak ada lagu" : title());
         title.setSelected(true);
-        artist.setText(w.artist().isEmpty() ? "Artis tidak diketahui" : w.artist());
-        if (w.cover() != null) {
+        artist.setText(artist().isEmpty() ? "Artis tidak diketahui" : artist());
+        if (cover() != null) {
             cover.setPadding(0, 0, 0, 0);
             cover.setScaleType(ImageView.ScaleType.CENTER_CROP);
-            cover.setImageBitmap(w.cover());
+            cover.setImageBitmap(cover());
         } else {
             cover.setPadding(dp(22), dp(22), dp(22), dp(22));
             cover.setScaleType(ImageView.ScaleType.FIT_CENTER);
             cover.setImageResource(R.drawable.ic_m_note);
         }
-        boolean pl = w.playing();
+        boolean pl = playing();
         playIc.setImageResource(pl ? R.drawable.ic_m_pause : R.drawable.ic_m_play);
-        prev.setAlpha(w.canPrev() ? 1f : 0.4f);
-        next.setAlpha(w.canNext() ? 1f : 0.4f);
+        prev.setAlpha(canPrev() ? 1f : 0.4f);
+        next.setAlpha(canNext() ? 1f : 0.4f);
         cover.setAlpha(pl ? 1f : 0.78f);
         ctl.setVisibility(Prefs.flag(ctx, "music_ctl") ? View.VISIBLE : View.GONE);
-        seek.setSeekable(Prefs.flag(ctx, "music_ctl") && w.canSeek());
+        seek.setSeekable(Prefs.flag(ctx, "music_ctl") && canSeek());
         updateTimes();
     }
 
     private void updateTimes() {
-        pos.setText(fmt(w.position()));
-        dur.setText(w.duration() > 0 ? fmt(w.duration()) : "");
+        pos.setText(fmt(position()));
+        dur.setText(dur() > 0 ? fmt(dur()) : "");
         seek.setFraction(frac());
     }
 
@@ -324,7 +436,7 @@ final class MusicPanel implements MusicWatcher.Listener {
         grant.setBackground(gb);
         grant.setTextColor(light(mix(c[0], c[1], 0.5f)) ? 0xFF10131C : 0xFFFFFFFF);
         ((ImageView) root.findViewById(R.id.musicNoIcon)).setBackground(PanelStyle.box(ctx, 0x22FFFFFF, 0x33FFFFFF, 18));
-        cover.setBackground(w.cover() == null
+        cover.setBackground(cover() == null
                 ? new GradientDrawable(GradientDrawable.Orientation.TL_BR, new int[]{c[0], c[1]}) : null);
     }
 }
