@@ -111,7 +111,15 @@ public class AboutActivity extends Activity {
         });
         c.addView(links, Dz.mw(this, 12));
 
-        TextView foot = Dz.t(this, "Dibuat oleh Syahrul Maulidan\n2026", 11.5f, Dz.mut(), 400);
+        // pengembang
+        LinearLayout dev = SetelanKit.plainCard(this);
+        dev.setPadding(dp(16), dp(14), dp(16), dp(14));
+        dev.addView(Dz.t(this, "Pengembang", 12.5f, Dz.mut(), 600));
+        dev.addView(Dz.t(this, "Syahrul Maulidan", 16.5f, Dz.ink(), 700), Dz.mw(this, 4));
+        dev.addView(Dz.t(this, "Tim sLan", 13.5f, Dz.mut(), 400), Dz.mw(this, 2));
+        c.addView(dev, Dz.mw(this, 12));
+
+        TextView foot = Dz.t(this, "Dibuat oleh Syahrul Maulidan \u00b7 sLan\n2026", 11.5f, Dz.mut(), 400);
         foot.setGravity(Gravity.CENTER);
         foot.setLineSpacing(0f, 1.3f);
         c.addView(foot, Dz.mw(this, 26));
