@@ -10,8 +10,6 @@ import android.graphics.drawable.Drawable;
 import android.os.SystemClock;
 
 import java.util.ArrayList;
-import java.util.Collections;
-import java.util.Comparator;
 import java.util.List;
 
 /** Daftar aplikasi musik yang terpasang di HP, dan aplikasi musik pilihan. */
@@ -79,18 +77,11 @@ final class MusicApps {
         return false;
     }
 
-    private static void add(Context c, PackageManager pm, List<App> out, String pkg) {
+    private static void add(Context c, PackageManager pm, List<String> out, String pkg) {
         if (pkg == null || pkg.equals(c.getPackageName()) || skip(pkg)) return;
-        for (App a : out) if (a.pkg.equals(pkg)) return;
+        if (out.contains(pkg)) return;
         if (pm.getLaunchIntentForPackage(pkg) == null) return;
-        try {
-            App a = new App();
-            a.pkg = pkg;
-            a.name = String.valueOf(pm.getApplicationLabel(pm.getApplicationInfo(pkg, 0)));
-            a.icon = pm.getApplicationIcon(pkg);
-            out.add(a);
-        } catch (Throwable ignored) {
-        }
+        out.add(pkg);
     }
 
     /** Aplikasi musik terpasang (paling banyak 5), yang umum lebih dulu. Hasil disimpan sebentar. */
@@ -98,28 +89,29 @@ final class MusicApps {
         long now = SystemClock.elapsedRealtime();
         if (cache != null && now - cacheAt < TTL_MS) return cache;
         PackageManager pm = c.getPackageManager();
-        List<App> out = new ArrayList<>();
+        List<String> pk = new ArrayList<>();
         try {
-            for (String k : KNOWN) add(c, pm, out, k);
+            for (String k : KNOWN) add(c, pm, pk, k);
             Intent music = new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_APP_MUSIC);
             List<ResolveInfo> r = pm.queryIntentActivities(music, 0);
-            if (r != null) for (ResolveInfo ri : r) if (ri.activityInfo != null) add(c, pm, out, ri.activityInfo.packageName);
+            if (r != null) for (ResolveInfo ri : r) if (ri.activityInfo != null) add(c, pm, pk, ri.activityInfo.packageName);
             List<ResolveInfo> s = pm.queryIntentServices(new Intent("android.media.browse.MediaBrowserService"), 0);
-            if (s != null) for (ResolveInfo ri : s) if (ri.serviceInfo != null) add(c, pm, out, ri.serviceInfo.packageName);
+            if (s != null) for (ResolveInfo ri : s) if (ri.serviceInfo != null) add(c, pm, pk, ri.serviceInfo.packageName);
         } catch (Throwable ignored) {
         }
-        final List<String> order = new ArrayList<>();
-        Collections.addAll(order, KNOWN);
-        Collections.sort(out, new Comparator<App>() {
-            @Override public int compare(App a, App b) {
-                int ia = order.indexOf(a.pkg), ib = order.indexOf(b.pkg);
-                if (ia < 0) ia = 999;
-                if (ib < 0) ib = 999;
-                if (ia != ib) return ia - ib;
-                return a.name.compareToIgnoreCase(b.name);
+        // yang umum (KNOWN) sudah di depan sesuai urutannya; sisanya mengikuti urutan temuan
+        if (pk.size() > MAX_APPS) pk = new ArrayList<>(pk.subList(0, MAX_APPS));
+        List<App> out = new ArrayList<>();
+        for (String p : pk) {
+            try {
+                App a = new App();
+                a.pkg = p;
+                a.name = String.valueOf(pm.getApplicationLabel(pm.getApplicationInfo(p, 0)));
+                a.icon = pm.getApplicationIcon(p);
+                out.add(a);
+            } catch (Throwable ignored) {
             }
-        });
-        if (out.size() > MAX_APPS) out = new ArrayList<>(out.subList(0, MAX_APPS));
+        }
         cache = out;
         cacheAt = now;
         return out;

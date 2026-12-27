@@ -158,6 +158,11 @@ final class MusicWatcher {
     // ---------------------------------------------------------------- pilih sesi
 
     private void pick(List<MediaController> list) {
+        pick(list, false);
+    }
+
+    /** light = hanya periksa ulang status putar (tanpa memuat ulang metadata dan sampul). */
+    private void pick(List<MediaController> list, boolean light) {
         sessionList = list;
         MediaController best = null;
         if (list != null) {
@@ -210,7 +215,13 @@ final class MusicWatcher {
             return;
         }
         if (controller != null && controller.getSessionToken().equals(best.getSessionToken())) {
-            reload();
+            if (light) {
+                state = controller.getPlaybackState();
+                noteSeen();
+                fire();
+            } else {
+                reload();
+            }
             return;
         }
         if (controller != null) {
@@ -510,7 +521,7 @@ final class MusicWatcher {
 
     /** Periksa ulang keadaan sesi yang ada (tanpa menunggu pemberitahuan sistem). */
     void repick() {
-        if (listener != null && sessionList != null) pick(sessionList);
+        if (listener != null && sessionList != null) pick(sessionList, true);
     }
 
     /** Apakah aplikasi ini sedang berbunyi sekarang. */

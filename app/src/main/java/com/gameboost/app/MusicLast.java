@@ -8,6 +8,8 @@ import java.io.File;
 import java.io.FileOutputStream;
 import java.util.HashMap;
 import java.util.Map;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 
 /**
  * Lagu terakhir yang terbaca dari tiap aplikasi musik (judul, artis, sampul), disimpan di HP
@@ -24,6 +26,8 @@ final class MusicLast {
 
     private static final Map<String, Last> cache = new HashMap<>();
     private static final String SEP = "\u0001";
+    /** Semua tulis dan hapus file sampul lewat satu thread supaya tidak saling menimpa. */
+    private static final ExecutorService io = Executors.newSingleThreadExecutor();
 
     private MusicLast() {}
 
@@ -81,7 +85,7 @@ final class MusicLast {
         }
         if (newCover) {
             final Context app = c.getApplicationContext();
-            new Thread(new Runnable() {
+            io.execute(new Runnable() {
                 @Override public void run() {
                     FileOutputStream out = null;
                     try {
@@ -95,12 +99,17 @@ final class MusicLast {
                         }
                     }
                 }
-            }).start();
+            });
         } else if (!same && cover == null) {
-            try {
-                file(c, pkg).delete();       // lagu baru tanpa sampul: jangan pakai sampul lagu lama
-            } catch (Throwable ignored) {
-            }
+            final File f = file(c, pkg);
+            io.execute(new Runnable() {
+                @Override public void run() {
+                    try {
+                        f.delete();          // lagu baru tanpa sampul: jangan pakai sampul lagu lama
+                    } catch (Throwable ignored) {
+                    }
+                }
+            });
         }
     }
 }

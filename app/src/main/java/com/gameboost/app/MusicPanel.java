@@ -69,6 +69,7 @@ final class MusicPanel implements MusicWatcher.Listener {
 
     private boolean started = false;
     private int[] savedTint;
+    private boolean demoTinted = false;     // pratinjau sedang memegang warna global
     private List<MusicApps.App> apps = new ArrayList<>();
     private String sel = "";            // aplikasi pilihan
     private String starting = null;     // aplikasi yang sedang diminta memutar
@@ -212,7 +213,6 @@ final class MusicPanel implements MusicWatcher.Listener {
         started = true;
         refreshApps();
         if (demo) {
-            savedTint = PanelStyle.coverTint;
             demoInit();
         } else {
             w.start(this);
@@ -227,7 +227,10 @@ final class MusicPanel implements MusicWatcher.Listener {
         starting = null;
         failed = null;
         if (demo) {
-            PanelStyle.coverTint = savedTint;
+            if (demoTinted) {
+                PanelStyle.coverTint = savedTint;       // kembalikan warna milik panel game bila ada
+                demoTinted = false;
+            }
             return;
         }
         w.stop(this);
@@ -268,10 +271,7 @@ final class MusicPanel implements MusicWatcher.Listener {
 
     /** Panel baru dibuka: izin bisa saja baru diberikan, aplikasi baru bisa saja terpasang. */
     void onPanelShown() {
-        if (!demo) {
-            w.recheck();
-            MusicApps.invalidate();
-        }
+        if (!demo) w.recheck();
         refreshApps();
         update();
     }
@@ -306,8 +306,10 @@ final class MusicPanel implements MusicWatcher.Listener {
             update();
             return;
         }
+        int t0 = dTrack;
         if (chip.getVisibility() == View.VISIBLE) chipSet();
         if (host.musicSheetOpen()) updateTimes();
+        if (demo && t0 != dTrack) update();      // lagu contoh habis dan pindah sendiri
     }
 
     // ---------------------------------------------------------------- model: apa yang ditampilkan
@@ -320,19 +322,23 @@ final class MusicPanel implements MusicWatcher.Listener {
         return demo || (access() && w.has());
     }
 
+    private boolean liveAndPlaying() {
+        return live() && (demo ? dPlaying : w.playing());
+    }
+
     private Mode mode() {
         if (!access()) return Mode.NOACC;
         if (starting != null) return Mode.LOAD;
+        if (failed != null && !liveAndPlaying()) return Mode.FAIL;
         if (live()) return Mode.LIVE;
-        if (failed != null) return Mode.FAIL;
         return apps.isEmpty() ? Mode.NONE : Mode.IDLE;
     }
 
     /** Paket aplikasi yang sedang ditampilkan. */
     private String curPkg() {
         if (starting != null) return starting;
+        if (failed != null && !liveAndPlaying()) return failed;
         if (live()) return demo ? DEMO_PKG() : w.pkg();
-        if (failed != null) return failed;
         return sel;
     }
 
@@ -391,6 +397,7 @@ final class MusicPanel implements MusicWatcher.Listener {
         long p = dPos + (dPlaying ? SystemClock.elapsedRealtime() - dAt : 0);
         if (p >= DEMO_DUR[dTrack]) {          // lagu contoh habis: lanjut ke berikutnya
             dTrack = (dTrack + 1) % DEMO_TITLE.length;
+            demoApp = apps.isEmpty() ? 0 : dTrack % apps.size();
             dPos = 0;
             dAt = SystemClock.elapsedRealtime();
             return 0;
@@ -506,7 +513,13 @@ final class MusicPanel implements MusicWatcher.Listener {
         boolean showChip = on && m != Mode.NONE;
         chip.setVisibility(showChip ? View.VISIBLE : View.GONE);
         boolean tint = on && m == Mode.LIVE && Prefs.flag(ctx, "music_tint") && (!demo || host.musicSheetOpen());
-        applyTint(tint ? pal() : null);
+        if (!demo) {
+            applyTint(tint ? pal() : null);
+        } else if (tint || demoTinted) {
+            if (tint && !demoTinted) savedTint = PanelStyle.coverTint;
+            demoTinted = tint;
+            applyTint(tint ? pal() : savedTint);
+        }
         if (showChip) chipSet();
         if (host.musicSheetOpen()) {
             if (!showChip) host.closeMusic();
@@ -755,22 +768,27 @@ final class MusicPanel implements MusicWatcher.Listener {
     private boolean dPlaying = true;
     private long dPos = 52000L, dAt = 0L;
 
+    private int demoApp = 0;                    // indeks aplikasi yang "memutar" lagu contoh
+
     private String DEMO_PKG() {
-        return apps.isEmpty() ? "" : apps.get(dTrack % apps.size()).pkg;
+        return apps.isEmpty() ? "" : apps.get(Math.min(demoApp, apps.size() - 1)).pkg;
     }
 
-    /** Lagu contoh pertama milik aplikasi ini. */
-    private int demoFirst(String pkg) {
-        for (int i = 0; i < DEMO_TITLE.length; i++) {
-            if (!apps.isEmpty() && apps.get(i % apps.size()).pkg.equals(pkg)) return i;
-        }
+    private int appIndex(String pkg) {
+        for (int i = 0; i < apps.size(); i++) if (apps.get(i).pkg.equals(pkg)) return i;
         return 0;
+    }
+
+    /** Lagu contoh yang dipasangkan dengan aplikasi ini. */
+    private int demoFirst(String pkg) {
+        return appIndex(pkg) % DEMO_TITLE.length;
     }
 
     private final Runnable demoDone = new Runnable() {
         @Override public void run() {
             if (starting == null) return;
             dTrack = demoFirst(starting);
+            demoApp = appIndex(starting);
             dPos = 0;
             dAt = SystemClock.elapsedRealtime();
             dPlaying = true;
@@ -782,6 +800,7 @@ final class MusicPanel implements MusicWatcher.Listener {
     private void demoGo(int step) {
         int n = DEMO_TITLE.length;
         dTrack = (dTrack + step + n) % n;
+        demoApp = apps.isEmpty() ? 0 : dTrack % apps.size();
         dPos = 0;
         dAt = SystemClock.elapsedRealtime();
         dPlaying = true;

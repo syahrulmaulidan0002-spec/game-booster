@@ -1720,12 +1720,15 @@ public class GameService extends Service {
      */
     private void openMusicApp(final String pkg) {
         if (pkg == null || pkg.isEmpty()) return;
-        musicAwayUntil = SystemClock.elapsedRealtime() + 25000;
+        // sudah berbunyi: pengguna sengaja membuka aplikasinya, jadi jangan dikembalikan ke game otomatis
+        final boolean wasPlaying = MusicWatcher.get(this).playingNow(pkg);
         if (!MusicApps.open(this, pkg)) {
             Toast.makeText(this, "Aplikasi musik tidak bisa dibuka", Toast.LENGTH_SHORT).show();
             return;
         }
         closeMusicNow();
+        if (wasPlaying) return;
+        musicAwayUntil = SystemClock.elapsedRealtime() + 25000;
         final long t0 = SystemClock.elapsedRealtime();
         handler.postDelayed(new Runnable() {
             @Override public void run() {
