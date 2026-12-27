@@ -25,6 +25,7 @@ import android.os.Looper;
 import android.os.SystemClock;
 import android.os.VibrationEffect;
 import android.os.Vibrator;
+import android.widget.Toast;
 import android.provider.Settings;
 import android.util.DisplayMetrics;
 import android.view.ContextThemeWrapper;
@@ -578,7 +579,8 @@ public class GameService extends Service {
                 startAuto(fg);
             }
         } else if (autoStarted) {
-            if (fg == null || fg.equals(gamePkg) || isTransientFg(fg)) {
+            if (fg == null || fg.equals(gamePkg) || isTransientFg(fg)
+                    || SystemClock.elapsedRealtime() < musicAwayUntil) {
                 awayMs = 0;
             } else {
                 awayMs += WATCH_MS;
@@ -1707,7 +1709,47 @@ public class GameService extends Service {
         @Override public void musicRestyle() { restyleNow(); }
         @Override public void musicTouched() { scheduleMusicClose(); }
         @Override public boolean musicSheetOpen() { return musicOpen; }
+        @Override public void openApp(String pkg) { openMusicApp(pkg); }
     };
+
+    private long musicAwayUntil = 0;
+
+    /**
+     * Aplikasi musik tidak mau diputar dari panel: buka di depan, tunggu sampai berbunyi (paling lama 9 detik),
+     * lalu kembalikan game ke depan. Selama itu sesi game otomatis tidak dianggap selesai.
+     */
+    private void openMusicApp(final String pkg) {
+        if (pkg == null || pkg.isEmpty()) return;
+        musicAwayUntil = SystemClock.elapsedRealtime() + 25000;
+        if (!MusicApps.open(this, pkg)) {
+            Toast.makeText(this, "Aplikasi musik tidak bisa dibuka", Toast.LENGTH_SHORT).show();
+            return;
+        }
+        closeMusicNow();
+        final long t0 = SystemClock.elapsedRealtime();
+        handler.postDelayed(new Runnable() {
+            @Override public void run() {
+                boolean ok = MusicWatcher.get(GameService.this).playingNow(pkg);
+                if (ok || SystemClock.elapsedRealtime() - t0 > 9000) {
+                    returnToGame();
+                } else {
+                    handler.postDelayed(this, 600);
+                }
+            }
+        }, 1500);
+    }
+
+    private void returnToGame() {
+        musicAwayUntil = 0;
+        try {
+            if (gamePkg == null || gamePkg.isEmpty()) return;
+            Intent i = getPackageManager().getLaunchIntentForPackage(gamePkg);
+            if (i == null) return;
+            i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_REORDER_TO_FRONT);
+            startActivity(i);
+        } catch (Throwable ignored) {
+        }
+    }
 
     private final Runnable musicAutoClose = new Runnable() {
         @Override public void run() { closeMusicSheet(); }

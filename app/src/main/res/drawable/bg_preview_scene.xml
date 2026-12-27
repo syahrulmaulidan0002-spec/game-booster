@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Adegan game gelap dengan cahaya berwarna, supaya efek kaca panel terlihat. -->
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+    <item>
+        <shape android:shape="rectangle">
+            <gradient
+                android:angle="300"
+                android:centerColor="#FF1B1442"
+                android:endColor="#FF0E3B52"
+                android:startColor="#FF0B0F1E" />
+            <corners android:radius="24dp" />
+        </shape>
+    </item>
+    <item>
+        <shape android:shape="rectangle">
+            <gradient
+                android:centerX="0.18"
+                android:centerY="0.2"
+                android:endColor="#00000000"
+                android:gradientRadius="220dp"
+                android:startColor="#66FF4FA0"
+                android:type="radial" />
+            <corners android:radius="24dp" />
+        </shape>
+    </item>
+    <item>
+        <shape android:shape="rectangle">
+            <gradient
+                android:centerX="0.85"
+                android:centerY="0.9"
+                android:endColor="#00000000"
+                android:gradientRadius="240dp"
+                android:startColor="#5539C8FF"
+                android:type="radial" />
+            <corners android:radius="24dp" />
+        </shape>
+    </item>
+</layer-list>

@@ -5,7 +5,10 @@ import android.content.Context;
 import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
 import android.graphics.Color;
+import android.content.Intent;
+import android.content.pm.ResolveInfo;
 import android.media.MediaMetadata;
+import android.media.browse.MediaBrowser;
 import android.media.session.MediaController;
 import android.media.session.MediaSessionManager;
 import android.media.session.PlaybackState;
@@ -13,6 +16,7 @@ import android.net.Uri;
 import android.os.Handler;
 import android.os.Looper;
 import android.os.SystemClock;
+import android.view.KeyEvent;
 
 import java.io.InputStream;
 import java.util.HashSet;
@@ -56,6 +60,8 @@ final class MusicWatcher {
     private PlaybackState state;
     private int[] palette;           // dua warna dari sampul, atau null
     private int loadGen = 0;
+    private List<MediaController> sessionList;   // sesi aktif terakhir
+    private String preferPkg;                    // aplikasi yang baru dipilih pengguna
 
     private MusicWatcher(Context c) {
         ctx = c;
@@ -152,13 +158,34 @@ final class MusicWatcher {
     // ---------------------------------------------------------------- pilih sesi
 
     private void pick(List<MediaController> list) {
+        sessionList = list;
         MediaController best = null;
         if (list != null) {
-            for (MediaController c : list) {
-                PlaybackState ps = c.getPlaybackState();
-                if (ps != null && ps.getState() == PlaybackState.STATE_PLAYING) {
-                    best = c;
-                    break;
+            if (preferPkg != null) {                       // aplikasi yang baru dipilih, bila sudah berbunyi
+                for (MediaController c : list) {
+                    PlaybackState ps = c.getPlaybackState();
+                    if (preferPkg.equals(c.getPackageName()) && ps != null
+                            && ps.getState() == PlaybackState.STATE_PLAYING) {
+                        best = c;
+                        break;
+                    }
+                }
+            }
+            if (best == null) {
+                for (MediaController c : list) {
+                    PlaybackState ps = c.getPlaybackState();
+                    if (ps != null && ps.getState() == PlaybackState.STATE_PLAYING) {
+                        best = c;
+                        break;
+                    }
+                }
+            }
+            if (best == null && preferPkg != null) {
+                for (MediaController c : list) {
+                    if (preferPkg.equals(c.getPackageName())) {
+                        best = c;
+                        break;
+                    }
                 }
             }
             if (best == null && controller != null) {
@@ -240,7 +267,14 @@ final class MusicWatcher {
             if (u.length() > 0) loadUri(Uri.parse(u), loadGen);
         }
         noteSeen();
+        saveLast();
         fire();
+    }
+
+    /** Ingat lagu ini sebagai "terakhir diputar" aplikasinya. */
+    private void saveLast() {
+        if (pkg.isEmpty() || title.isEmpty() || !has() || pkg.equals(ctx.getPackageName())) return;
+        MusicLast.save(ctx, pkg, title, artist, duration, cover);
     }
 
     private void setCover(Bitmap b) {
@@ -295,6 +329,7 @@ final class MusicWatcher {
                     @Override public void run() {
                         if (gen != loadGen || controller == null) return;
                         setCover(res);
+                        saveLast();
                         fire();
                     }
                 });
@@ -435,11 +470,110 @@ final class MusicWatcher {
         }
     }
 
+    // ---------------------------------------------------------------- mulai memutar dari aplikasi pilihan
+
+    /** Apakah aplikasi ini punya sesi media yang masih hidup. */
+    boolean hasSessionOf(String p) {
+        if (sessionList == null || p == null) return false;
+        for (MediaController c : sessionList) if (p.equals(c.getPackageName())) return true;
+        return false;
+    }
+
+    /**
+     * Minta aplikasi ini memutar lagunya, tanpa membuka layarnya. Bila ia punya sesi, perintah putar dikirim ke
+     * sesinya; bila tidak, tombol media "putar" dikirim ke aplikasinya dan, bila aplikasinya mengizinkan,
+     * lewat layanan penelusuran medianya. Hasilnya dipantau pemanggil lewat Listener.
+     */
+    void playApp(String p) {
+        if (p == null || p.isEmpty()) return;
+        preferPkg = p;
+        MusicApps.select(ctx, p);
+        boolean done = false;
+        if (sessionList != null) {
+            for (MediaController c : sessionList) {
+                if (p.equals(c.getPackageName())) {
+                    try {
+                        c.getTransportControls().play();
+                        done = true;
+                    } catch (Exception ignored) {
+                    }
+                    break;
+                }
+            }
+            pick(sessionList);                 // pilih sesi aplikasi ini sebagai yang ditampilkan
+        }
+        if (!done) {
+            sendPlayKey(p);
+            browserPlay(p);
+        }
+    }
+
+    /** Periksa ulang keadaan sesi yang ada (tanpa menunggu pemberitahuan sistem). */
+    void repick() {
+        if (listener != null && sessionList != null) pick(sessionList);
+    }
+
+    /** Apakah aplikasi ini sedang berbunyi sekarang. */
+    boolean playingNow(String p) {
+        repick();
+        return p != null && p.equals(pkg) && playing();
+    }
+
+    private void sendPlayKey(String p) {
+        try {
+            for (int act = KeyEvent.ACTION_DOWN; act <= KeyEvent.ACTION_UP; act++) {
+                Intent i = new Intent(Intent.ACTION_MEDIA_BUTTON);
+                i.setPackage(p);
+                i.putExtra(Intent.EXTRA_KEY_EVENT, new KeyEvent(act, KeyEvent.KEYCODE_MEDIA_PLAY));
+                ctx.sendBroadcast(i);
+            }
+        } catch (Throwable ignored) {
+        }
+    }
+
+    /** Sambung ke layanan media aplikasinya (bila mengizinkan) lalu kirim perintah putar. */
+    private void browserPlay(String p) {
+        try {
+            List<ResolveInfo> l = ctx.getPackageManager().queryIntentServices(
+                    new Intent("android.media.browse.MediaBrowserService").setPackage(p), 0);
+            if (l == null || l.isEmpty() || l.get(0).serviceInfo == null) return;
+            final ComponentName svc = new ComponentName(p, l.get(0).serviceInfo.name);
+            final MediaBrowser[] holder = new MediaBrowser[1];
+            holder[0] = new MediaBrowser(ctx, svc, new MediaBrowser.ConnectionCallback() {
+                @Override public void onConnected() {
+                    try {
+                        new MediaController(ctx, holder[0].getSessionToken()).getTransportControls().play();
+                    } catch (Throwable ignored) {
+                    }
+                    handler.postDelayed(new Runnable() {
+                        @Override public void run() {
+                            try {
+                                holder[0].disconnect();
+                            } catch (Throwable ignored) {
+                            }
+                        }
+                    }, 2500);
+                }
+            }, null);
+            holder[0].connect();
+            handler.postDelayed(new Runnable() {
+                @Override public void run() {
+                    try {
+                        holder[0].disconnect();      // tidak tersambung: lepaskan
+                    } catch (Throwable ignored) {
+                    }
+                }
+            }, 6000);
+        } catch (Throwable ignored) {
+        }
+    }
+
     // ---------------------------------------------------------------- lindungi aplikasi musik dari penutupan
 
     /** Catat aplikasi yang pernah memutar lagu supaya pembersihan tidak menutupnya. */
     private void noteSeen() {
         if (pkg.isEmpty() || !playing() || pkg.equals(ctx.getPackageName())) return;
+        MusicApps.select(ctx, pkg);
         String cur = Prefs.get(ctx).getString(K_SEEN, "");
         StringBuilder sb = new StringBuilder(pkg);
         int n = 1;
@@ -459,6 +593,8 @@ final class MusicWatcher {
         for (String s : Prefs.get(c).getString(K_SEEN, "").split(",")) {
             if (!s.isEmpty()) out.add(s);
         }
+        String sel = MusicApps.selected(c);
+        if (!sel.isEmpty()) out.add(sel);
         try {
             MediaSessionManager m = (MediaSessionManager) c.getSystemService(Context.MEDIA_SESSION_SERVICE);
             if (m != null) {

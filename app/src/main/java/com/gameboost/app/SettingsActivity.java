@@ -180,11 +180,39 @@ public class SettingsActivity extends Activity {
 
         // tampilan panel mengambang
         c.addView(Dz.groupLabel(this, "TAMPILAN PANEL"));
+        LinearLayout stage = new LinearLayout(this);
+        stage.setOrientation(LinearLayout.VERTICAL);
+        stage.setGravity(Gravity.CENTER_HORIZONTAL);
+        stage.setBackgroundResource(R.drawable.bg_preview_stage);
+        stage.setPadding(dp(14), dp(14), dp(14), dp(16));
+
+        LinearLayout seg = new LinearLayout(this);
+        seg.setOrientation(LinearLayout.HORIZONTAL);
+        seg.setPadding(dp(3), dp(3), dp(3), dp(3));
+        GradientDrawable segBg = new GradientDrawable();
+        segBg.setCornerRadius(dp(18));
+        segBg.setColor(0x26FFFFFF);
+        seg.setBackground(segBg);
+        previewTegak = previewSegItem("Tegak", false);
+        previewLand = previewSegItem("16:9", true);
+        seg.addView(previewTegak);
+        seg.addView(previewLand);
+        LinearLayout.LayoutParams segLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        segLp.bottomMargin = dp(12);
+        stage.addView(seg, segLp);
+
+        previewFrame = new RatioFrame(this);
+        previewFrame.setBackgroundResource(R.drawable.bg_preview_bezel);
+        previewFrame.setPadding(dp(6), dp(6), dp(6), dp(6));
         previewBox = new FrameLayout(this);
-        previewBox.setBackgroundResource(R.drawable.bg_preview_game);
-        previewBox.setPadding(dp(8), dp(12), dp(8), dp(12));
-        c.addView(previewBox, Dz.mw(this, 0));
-        buildPreview();
+        previewBox.setBackgroundResource(R.drawable.bg_preview_scene);
+        previewFrame.addView(previewBox, new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        stage.addView(previewFrame, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        c.addView(stage, Dz.mw(this, 0));
+        applyPreviewMode();
         LinearLayout colors = SetelanKit.plainCard(this);
         buildColors(colors);
         c.addView(colors, Dz.mw(this, 10));
@@ -490,10 +518,82 @@ public class SettingsActivity extends Activity {
         }
     };
 
-    private void buildPreview() {
+    private TextView previewTegak, previewLand;
+    private RatioFrame previewFrame;
+
+    /** Bingkai HP: tegak mengikuti isi, 16:9 berbentuk layar melintang. */
+    private static final class RatioFrame extends FrameLayout {
+        private float ratio = 0f;
+
+        RatioFrame(android.content.Context c) {
+            super(c);
+        }
+
+        void setRatio(float r) {
+            ratio = r;
+            requestLayout();
+        }
+
+        @Override
+        protected void onMeasure(int w, int h) {
+            if (ratio > 0f && View.MeasureSpec.getMode(w) != View.MeasureSpec.UNSPECIFIED) {
+                int ww = View.MeasureSpec.getSize(w);
+                super.onMeasure(View.MeasureSpec.makeMeasureSpec(ww, View.MeasureSpec.EXACTLY),
+                        View.MeasureSpec.makeMeasureSpec(Math.round(ww * ratio), View.MeasureSpec.EXACTLY));
+            } else {
+                super.onMeasure(w, h);
+            }
+        }
+    }
+
+    private TextView previewSegItem(String label, final boolean land) {
+        TextView t = new TextView(this);
+        t.setText(label);
+        t.setTextSize(12.5f);
+        t.setGravity(Gravity.CENTER);
+        t.setTypeface(android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.NORMAL));
+        t.setPadding(dp(18), dp(7), dp(18), dp(7));
+        t.setClickable(true);
+        t.setOnClickListener(new View.OnClickListener() {
+            @Override public void onClick(View v) {
+                if (Prefs.flag(SettingsActivity.this, "pv_land") == land) return;
+                Prefs.get(SettingsActivity.this).edit().putBoolean("pv_land", land).apply();
+                applyPreviewMode();
+            }
+        });
+        return t;
+    }
+
+    /** Pasang bentuk bingkai sesuai pilihan Tegak / 16:9 lalu bangun ulang pratinjau. */
+    private void applyPreviewMode() {
+        boolean land = Prefs.flag(this, "pv_land");
+        closePreviewMusic(false);
+        int acc = PanelStyle.accent(this);
+        for (int i = 0; i < 2; i++) {
+            TextView t = i == 0 ? previewTegak : previewLand;
+            boolean on = (i == 1) == land;
+            GradientDrawable g = new GradientDrawable();
+            g.setCornerRadius(dp(15));
+            g.setColor(on ? acc : 0x00000000);
+            t.setBackground(g);
+            t.setTextColor(on ? 0xFFFFFFFF : 0xFFC3CDE6);
+        }
+        LinearLayout.LayoutParams lp = (LinearLayout.LayoutParams) previewFrame.getLayoutParams();
+        lp.width = land ? ViewGroup.LayoutParams.MATCH_PARENT : ViewGroup.LayoutParams.WRAP_CONTENT;
+        previewFrame.setLayoutParams(lp);
+        previewFrame.setRatio(land ? 9f / 16f : 0f);
+        previewBox.setPadding(dp(land ? 6 : 8), dp(land ? 6 : 12), dp(land ? 6 : 8), dp(land ? 6 : 12));
+        previewBox.removeAllViews();
+        buildPreview(land);
+        ui.removeCallbacks(previewStep);
+        ui.postDelayed(previewStep, 1300);
+    }
+
+    private void buildPreview(boolean land) {
         View pr = LayoutInflater.from(this).inflate(R.layout.overlay_panel, previewBox, false);
         previewRoot = pr;
         ((ScaleFrame) pr).setMaxScale(0.78f);   // pratinjau lebih kecil dari panel asli
+        ((ScaleFrame) pr).setScrollMode(land, 0.42f);
         pr.findViewById(R.id.handle).setVisibility(View.GONE);
         pr.findViewById(R.id.card).setVisibility(View.VISIBLE);
         pr.findViewById(R.id.btnCollapse).setVisibility(View.INVISIBLE);
@@ -519,8 +619,12 @@ public class SettingsActivity extends Activity {
         for (int i = 0; i < 12; i++) previewStep.run();   // isi awal supaya grafik langsung terlihat
         ui.removeCallbacks(previewStep);
 
-        FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(
-                FrameLayout.LayoutParams.WRAP_CONTENT, FrameLayout.LayoutParams.WRAP_CONTENT, Gravity.CENTER);
+        FrameLayout.LayoutParams lp = land
+                ? new FrameLayout.LayoutParams(FrameLayout.LayoutParams.WRAP_CONTENT,
+                        FrameLayout.LayoutParams.MATCH_PARENT, Gravity.END | Gravity.CENTER_VERTICAL)
+                : new FrameLayout.LayoutParams(FrameLayout.LayoutParams.WRAP_CONTENT,
+                        FrameLayout.LayoutParams.WRAP_CONTENT, Gravity.CENTER);
+        if (land) lp.setMarginEnd(dp(6));
         previewBox.addView(pr, lp);
         PanelStyle.apply(pr, PanelStyle.DEFAULT);
 
@@ -548,6 +652,7 @@ public class SettingsActivity extends Activity {
             if (previewMusicOpen) ui.postDelayed(previewMusicAutoClose, 9000);
         }
         @Override public boolean musicSheetOpen() { return previewMusicOpen; }
+        @Override public void openApp(String pkg) { /* pratinjau: tidak membuka aplikasi sungguhan */ }
     };
 
     private void openPreviewMusic() {
