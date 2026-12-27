@@ -173,7 +173,7 @@ public class RekamActivity extends Activity {
             @Override public void pick(int i) {
                 prefs.edit().putInt(RecordService.PREF_FPS, i == 1 ? 60 : 30).apply();
                 refresh();
-                if (i == 1) Dz.toast(RekamActivity.this, "60 FPS lebih berat. Kalau HP tidak kuat, otomatis 30 FPS.", 0);
+                if (i == 1) Dz.toast(RekamActivity.this, "60 FPS lebih berat. Kalau HP tidak kuat, ukuran dikecilkan dulu supaya tetap 60 FPS.", 0);
             }
         });
         set.addView(fpsSeg, Dz.mw(this, 10));
@@ -320,8 +320,9 @@ public class RekamActivity extends Activity {
             status.setText("MEREKAM");
             status.setTextColor(Dz.BAD);
             status.setBackground(Dz.solid(this, Dz.tint(Dz.BAD, 0.14f), 99));
-            String n = RecordService.curFps + " FPS";
-            if (RecordService.fpsFellBack) n += " (HP ini tidak kuat 60 FPS, dipakai 30)";
+            String n = RecordService.curW + "x" + RecordService.curH + ", " + RecordService.curFps + " FPS";
+            if (RecordService.liveFps > 0) n += " (nyata: " + RecordService.liveFps + ")";
+            if (RecordService.fpsFellBack) n += ". HP ini tidak kuat 60 FPS, dipakai 30";
             note.setText(n);
             startBtn.setVisibility(View.GONE);
             stopBtn.setVisibility(View.VISIBLE);

@@ -491,7 +491,7 @@ public class SettingsActivity extends Activity {
             }
         });
         blk.addView(fpsSeg, Dz.mw(this, 10));
-        blk.addView(Dz.body(this, "60 FPS lebih halus tapi lebih berat. Kalau HP tidak kuat, otomatis memakai 30 FPS.",
+        blk.addView(Dz.body(this, "60 FPS lebih halus tapi lebih berat. Kalau HP tidak kuat, ukuran dikecilkan dulu supaya tetap 60 FPS.",
                 12, Dz.mut()), Dz.mw(this, 8));
         SetelanKit.add(card, blk);
     }

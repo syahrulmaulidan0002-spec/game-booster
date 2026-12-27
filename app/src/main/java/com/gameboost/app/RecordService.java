@@ -83,6 +83,10 @@ public class RecordService extends Service {
     static volatile long startedAt = 0;
     static volatile int curFps = 30;            // FPS yang benar-benar dipakai rekaman terakhir
     static volatile boolean fpsFellBack = false; // true bila 60 FPS diminta tapi HP hanya mampu 30
+    static volatile int curW = 0, curH = 0, curBitrate = 0;  // ukuran dan bitrate rekaman yang berjalan
+    static volatile int liveFps = 0;            // FPS nyata yang masuk ke file dalam 1 detik terakhir
+    static volatile int measuredFps = 0;        // rata-rata FPS nyata rekaman terakhir (setelah selesai)
+    private static volatile long framesOut = 0;
     static volatile Listener listener;
     private static final Handler MAIN = new Handler(Looper.getMainLooper());
 
@@ -306,17 +310,21 @@ public class RecordService extends Service {
             } catch (Throwable ignored) {
             }
         }
-        // 60 FPS hanya bila encoder perangkat keras HP ini sanggup pada ukuran itu; kalau tidak, 30 FPS.
+        // 60 FPS didahulukan: bila encoder tidak sanggup 60 FPS pada ukuran ini, ukuran DIKECILKAN
+        // sedikit demi sedikit (bukan langsung turun ke 30 FPS). Turun ke 30 FPS hanya bila sampai
+        // ukuran terkecil yang masuk akal pun encoder tetap menolak 60 FPS.
         if (fps > 30) {
+            int minShort = 360;
+            int sw = w, sh = h;
             boolean ok = false;
-            if (ci != null) {
-                try {
-                    ok = ci.getCapabilitiesForType("video/avc").getVideoCapabilities()
-                            .areSizeAndRateSupported(w, h, 60.0);
-                } catch (Throwable ignored) {
-                }
+            for (int g = 0; g < 12 && !ok; g++) {
+                ok = rate60Ok(ci, sw, sh);
+                if (ok) break;
+                if (Math.min(sw, sh) * 0.9f < minShort) break;
+                sw = alignDown(Math.round(sw * 0.9f), ci, true);
+                sh = alignDown(Math.round(sh * 0.9f), ci, false);
             }
-            if (!ok) fps = 30;
+            if (ok) { w = sw; h = sh; } else fps = 30;
         }
         bitrate = clampBitrate(ci, bitrateFor(w, h, fps));
 
@@ -324,12 +332,18 @@ public class RecordService extends Service {
             vEnc = makeEncoder(ci, w, h, bitrate, fps);
         } catch (Exception e) {
             if (fps <= 30) throw e;
-            fps = 30;                                   // encoder menolak 60 FPS: ulangi dengan 30 FPS
+            fps = 30;                                   // encoder benar-benar menolak 60 FPS: ulangi dengan 30 FPS
             bitrate = clampBitrate(ci, bitrateFor(w, h, fps));
             vEnc = makeEncoder(ci, w, h, bitrate, fps);
         }
         curFps = fps;
+        curW = w;
+        curH = h;
+        curBitrate = bitrate;
         fpsFellBack = want > fps;
+        framesOut = 0;
+        liveFps = 0;
+        measuredFps = 0;
         Surface in = vEnc.createInputSurface();
         vEnc.start();
         display = projection.createVirtualDisplay("GameBoost", w, h, dm.densityDpi,
@@ -424,6 +438,7 @@ public class RecordService extends Service {
                 if (Build.VERSION.SDK_INT >= 23) vf.setInteger(MediaFormat.KEY_PRIORITY, 0);
                 if (Build.VERSION.SDK_INT >= 30) vf.setInteger(MediaFormat.KEY_LOW_LATENCY, 1);
                 vf.setFloat("max-fps-to-encoder", (float) fps);
+                if (Build.VERSION.SDK_INT >= 23) vf.setInteger(MediaFormat.KEY_OPERATING_RATE, fps);   // chip encoder jalan di kecepatan penuh
                 vf.setInteger(MediaFormat.KEY_PROFILE, MediaCodecInfo.CodecProfileLevel.AVCProfileHigh);
             }
             MediaCodec c = null;
@@ -456,8 +471,36 @@ public class RecordService extends Service {
     }
 
     private static int bitrateFor(int w, int h, int fps) {
-        double k = fps > 30 ? 0.14 : 0.2;
-        return (int) Math.max(1_500_000L, Math.min(30_000_000L, (long) (w * (long) h * fps * k)));
+        // Bit per piksel per frame; 60 FPS diberi jatah total lebih besar supaya gerakan cepat tidak pecah.
+        double k = fps > 30 ? 0.2 : 0.26;
+        long min = fps > 30 ? 5_000_000L : 3_000_000L;
+        return (int) Math.max(min, Math.min(40_000_000L, (long) (w * (long) h * fps * k)));
+    }
+
+    /** Encoder sanggup 60 FPS pada ukuran ini? Pakai dua pemeriksaan: tepat, lalu rentang FPS. */
+    private static boolean rate60Ok(MediaCodecInfo ci, int w, int h) {
+        if (ci == null) return true;                       // encoder bawaan: coba saja, ada cadangan di bawah
+        try {
+            MediaCodecInfo.VideoCapabilities vc = ci.getCapabilitiesForType("video/avc").getVideoCapabilities();
+            if (!vc.isSizeSupported(w, h)) return false;
+            if (vc.areSizeAndRateSupported(w, h, 60.0)) return true;
+            android.util.Range<Double> r = vc.getSupportedFrameRatesFor(w, h);
+            return r != null && r.getUpper() >= 59.0;
+        } catch (Throwable t) {
+            return false;
+        }
+    }
+
+    private static int alignDown(int v, MediaCodecInfo ci, boolean width) {
+        int a = 2;
+        if (ci != null) {
+            try {
+                MediaCodecInfo.VideoCapabilities vc = ci.getCapabilitiesForType("video/avc").getVideoCapabilities();
+                a = Math.max(2, width ? vc.getWidthAlignment() : vc.getHeightAlignment());
+            } catch (Throwable ignored) {
+            }
+        }
+        return Math.max(a, v - v % a);
     }
 
     private static int clampBitrate(MediaCodecInfo ci, int bitrate) {
@@ -572,6 +615,8 @@ public class RecordService extends Service {
 
     private void videoLoop() {
         MediaCodec.BufferInfo info = new MediaCodec.BufferInfo();
+        long winStart = 0;
+        int winFrames = 0;
         try {
             while (true) {
                 int i = vEnc.dequeueOutputBuffer(info, 10_000);
@@ -585,6 +630,15 @@ public class RecordService extends Service {
                         b.limit(info.offset + info.size);
                         info.presentationTimeUs -= originUs;
                         write(true, b, info);
+                        framesOut++;
+                        long nowMs = System.currentTimeMillis();
+                        if (winStart == 0) { winStart = nowMs; winFrames = 0; }
+                        winFrames++;
+                        if (nowMs - winStart >= 1000) {
+                            liveFps = (int) Math.round(winFrames * 1000.0 / (nowMs - winStart));
+                            winStart = nowMs;
+                            winFrames = 0;
+                        }
                     }
                     vEnc.releaseOutputBuffer(i, false);
                     if ((info.flags & MediaCodec.BUFFER_FLAG_END_OF_STREAM) != 0) break;
@@ -693,6 +747,13 @@ public class RecordService extends Service {
         try { if (vThread != null) vThread.join(4000); } catch (InterruptedException ignored) { }
         try { if (aThread != null) aThread.join(4000); } catch (InterruptedException ignored) { }
         boolean saved = muxStarted;
+        long durUs = lastV;
+        if (durUs > 1_000_000L && framesOut > 0) {
+            measuredFps = (int) Math.round(framesOut * 1_000_000.0 / durUs);
+        } else {
+            measuredFps = 0;
+        }
+        liveFps = 0;
         releaseAll(true);
         active = false;
         return saved;
@@ -703,11 +764,16 @@ public class RecordService extends Service {
         new Thread(new Runnable() {
             @Override public void run() {
                 boolean saved = finishCore();
-                stopped(saved, saved ? "Rekaman tersimpan" : "Rekaman kosong");
-                if (oneShot) disarm();                    // rekam sekali: lepaskan izin dan tutup notifikasi
+                stopped(saved, saved ? savedMsg() : "Rekaman kosong");
+                if (oneShot) disarm();                 // rekam sekali: lepaskan izin dan tutup notifikasi
                 else if (armed) showForeground(false, false);
             }
         }).start();
+    }
+
+    private static String savedMsg() {
+        if (measuredFps <= 0) return "Rekaman tersimpan";
+        return "Rekaman tersimpan (" + curW + "x" + curH + ", rata-rata " + measuredFps + " FPS)";
     }
 
     /** Lepaskan semuanya (akhir sesi game). */
@@ -716,7 +782,7 @@ public class RecordService extends Service {
             @Override public void run() {
                 if (active) {
                     boolean saved = finishCore();
-                    stopped(saved, saved ? "Rekaman tersimpan" : "Rekaman kosong");
+                    stopped(saved, saved ? savedMsg() : "Rekaman kosong");
                 }
                 armed = false;
                 oneShot = false;
