@@ -315,6 +315,7 @@ public class RecordService extends Service {
         // 60 FPS didahulukan: bila encoder tidak sanggup 60 FPS pada ukuran ini, ukuran DIKECILKAN
         // sedikit demi sedikit (bukan langsung turun ke 30 FPS). Turun ke 30 FPS hanya bila sampai
         // ukuran terkecil yang masuk akal pun encoder tetap menolak 60 FPS.
+        boolean forced60 = false;
         if (fps > 30) {
             int minShort = 360;
             int sw = w, sh = h;
@@ -326,7 +327,10 @@ public class RecordService extends Service {
                 sw = alignDown(Math.round(sw * 0.9f), ci, true);
                 sh = alignDown(Math.round(sh * 0.9f), ci, false);
             }
-            if (ok) { w = sw; h = sh; } else fps = 30;
+            // Data kemampuan encoder sering salah (melapor 30 FPS padahal sanggup 60). Bila tidak ada ukuran
+            // yang "terdaftar" sanggup 60 FPS, tetap COBA 60 FPS di ukuran asli; hanya bila encoder
+            // sungguh menolak saat dibuat, baru turun ke 30 FPS.
+            if (ok) { w = sw; h = sh; } else forced60 = true;
         }
         bitrate = clampBitrate(ci, bitrateFor(w, h, fps));
 
@@ -346,7 +350,7 @@ public class RecordService extends Service {
         framesOut = 0;
         liveFps = 0;
         measuredFps = 0;
-        diag = buildDiag(ci, want, w, h, fps, bitrate, dm, wm);
+        diag = buildDiag(ci, want, w, h, fps, bitrate, dm, wm) + (forced60 ? "\n60 FPS dipaksa (data encoder bilang tidak didukung)" : "");
         Surface in = vEnc.createInputSurface();
         vEnc.start();
         display = projection.createVirtualDisplay("GameBoost", w, h, dm.densityDpi,
@@ -435,7 +439,8 @@ public class RecordService extends Service {
                     vf.setInteger(MediaFormat.KEY_COLOR_RANGE, MediaFormat.COLOR_RANGE_LIMITED);
                     vf.setInteger(MediaFormat.KEY_COLOR_TRANSFER, MediaFormat.COLOR_TRANSFER_SDR_VIDEO);
                 }
-                vf.setInteger(MediaFormat.KEY_BITRATE_MODE, MediaCodecInfo.EncoderCapabilities.BITRATE_MODE_VBR);
+                vf.setInteger(MediaFormat.KEY_BITRATE_MODE, level == 0 ? MediaCodecInfo.EncoderCapabilities.BITRATE_MODE_CBR
+                        : MediaCodecInfo.EncoderCapabilities.BITRATE_MODE_VBR);   // CBR: bitrate penuh saat gerakan cepat
             }
             if (level == 0) {
                 if (Build.VERSION.SDK_INT >= 23) vf.setInteger(MediaFormat.KEY_PRIORITY, 0);
