@@ -34,7 +34,7 @@ public class RekamActivity extends Activity {
     private SharedPreferences prefs;
     private boolean createdDark;
 
-    private TextView timer, status, note;
+    private TextView timer, status, note, diagView;
     private DzBtn startBtn, stopBtn;
     private LinearLayout listCard;
     private DzSwitch swGame, swMic;
@@ -141,6 +141,9 @@ public class RekamActivity extends Activity {
         note = Dz.body(this, "", 12.5f, Dz.mut());
         note.setGravity(Gravity.CENTER);
         box.addView(note, Dz.mw(this, 6));
+        diagView = Dz.body(this, "", 11f, Dz.mut());
+        diagView.setGravity(Gravity.CENTER);
+        box.addView(diagView, Dz.mw(this, 6));
 
         startBtn = new DzBtn(this, DzBtn.PRIMARY, "Mulai rekam", R.drawable.dz_record, true);
         startBtn.setOnClickListener(new View.OnClickListener() {
@@ -324,6 +327,7 @@ public class RekamActivity extends Activity {
             if (RecordService.liveFps > 0) n += " (nyata: " + RecordService.liveFps + ")";
             if (RecordService.fpsFellBack) n += ". HP ini tidak kuat 60 FPS, dipakai 30";
             note.setText(n);
+            diagView.setText(RecordService.diag);
             startBtn.setVisibility(View.GONE);
             stopBtn.setVisibility(View.VISIBLE);
         } else {
@@ -334,6 +338,11 @@ public class RekamActivity extends Activity {
             int res = prefs.getInt(RecordService.PREF_RES, RecordService.DEFAULT_RES);
             int fps = prefs.getInt(RecordService.PREF_FPS, 30) >= 60 ? 60 : 30;
             note.setText(res + "p, " + fps + " FPS, " + audioText());
+            String last = RecordService.diag;
+            if (last.length() > 0 && RecordService.measuredFps > 0) {
+                last = "Rekaman terakhir: rata-rata " + RecordService.measuredFps + " FPS\n" + last;
+            }
+            diagView.setText(last);
             startBtn.setVisibility(View.VISIBLE);
             stopBtn.setVisibility(View.GONE);
         }

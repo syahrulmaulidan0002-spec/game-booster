@@ -87,6 +87,8 @@ public class RecordService extends Service {
     static volatile int liveFps = 0;            // FPS nyata yang masuk ke file dalam 1 detik terakhir
     static volatile int measuredFps = 0;        // rata-rata FPS nyata rekaman terakhir (setelah selesai)
     private static volatile long framesOut = 0;
+    static volatile String diag = "";             // catatan teknis rekaman terakhir (untuk mencari penyebab FPS rendah)
+    private static volatile int encLevel = -1;
     static volatile Listener listener;
     private static final Handler MAIN = new Handler(Looper.getMainLooper());
 
@@ -344,6 +346,7 @@ public class RecordService extends Service {
         framesOut = 0;
         liveFps = 0;
         measuredFps = 0;
+        diag = buildDiag(ci, want, w, h, fps, bitrate, dm, wm);
         Surface in = vEnc.createInputSurface();
         vEnc.start();
         display = projection.createVirtualDisplay("GameBoost", w, h, dm.densityDpi,
@@ -446,6 +449,7 @@ public class RecordService extends Service {
                 c = ci != null ? MediaCodec.createByCodecName(ci.getName()) : MediaCodec.createEncoderByType("video/avc");
                 c.configure(vf, null, null, MediaCodec.CONFIGURE_FLAG_ENCODE);
                 made = c;
+                encLevel = level;
             } catch (Throwable t) {
                 last = t;
                 try { if (c != null) c.release(); } catch (Throwable ignored) { }
@@ -462,6 +466,7 @@ public class RecordService extends Service {
                 MediaCodec c = MediaCodec.createEncoderByType("video/avc");
                 c.configure(vf, null, null, MediaCodec.CONFIGURE_FLAG_ENCODE);
                 made = c;
+                encLevel = 3;
             } catch (Throwable t) {
                 throw new IllegalStateException("encoder " + w + "x" + h + ": "
                         + (last != null ? last.getClass().getSimpleName() : t.getClass().getSimpleName()));
@@ -769,6 +774,26 @@ public class RecordService extends Service {
                 else if (armed) showForeground(false, false);
             }
         }).start();
+    }
+
+    private static String buildDiag(MediaCodecInfo ci, int want, int w, int h, int fps, int bitrate,
+                                    DisplayMetrics dm, WindowManager wm) {
+        StringBuilder d = new StringBuilder();
+        d.append("minta ").append(want).append("fps, pakai ").append(fps).append("fps ").append(w).append('x').append(h)
+                .append(' ').append(bitrate / 1000).append("kbps\n");
+        d.append("layar ").append(dm.widthPixels).append('x').append(dm.heightPixels)
+                .append(", refresh ").append(Math.round(wm.getDefaultDisplay().getRefreshRate())).append("Hz\n");
+        d.append("encoder ").append(ci != null ? ci.getName() : "bawaan").append(", pengaturan tingkat ").append(encLevel);
+        if (ci != null) {
+            try {
+                MediaCodecInfo.VideoCapabilities vc = ci.getCapabilitiesForType("video/avc").getVideoCapabilities();
+                d.append("\nmaks FPS di ukuran ini: ").append(vc.getSupportedFrameRatesFor(w, h).getUpper().intValue());
+                d.append(", 60fps didukung: ").append(vc.areSizeAndRateSupported(w, h, 60.0));
+            } catch (Throwable t) {
+                d.append("\n(kemampuan encoder tidak terbaca)");
+            }
+        }
+        return d.toString();
     }
 
     private static String savedMsg() {
