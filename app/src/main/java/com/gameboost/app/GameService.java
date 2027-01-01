@@ -108,7 +108,8 @@ public class GameService extends Service {
     private WifiManager.WifiLock wifiLock;
     private ImageView icNetFocus;
     private TextView tvNetFocus;
-    private TextView tvTemp, tvHint, tvBatt, tvToast, tvClean, tvFps;
+    private TextView tvTemp, tvHint, tvBatt, tvBattLbl, tvToast, tvClean, tvFps;
+    private boolean battCharging = false;
     private volatile int lastFps = -1;
     private final Metric[] metrics = new Metric[7];
     private static final int M_TEMP = 0, M_RAM = 1, M_PING = 2, M_BATT = 3, M_CPU = 4, M_GPU = 5, M_NET = 6;
@@ -994,6 +995,7 @@ public class GameService extends Service {
         tvTemp = root.findViewById(R.id.tvTemp);
         tvHint = root.findViewById(R.id.tvHint);
         tvBatt = root.findViewById(R.id.tvBatt);
+        tvBattLbl = root.findViewById(R.id.tvBattLbl);
         tvFps = root.findViewById(R.id.tvFps);
         cardBody = root.findViewById(R.id.cardBody);
         tvToast = root.findViewById(R.id.tvToast);
@@ -1526,6 +1528,10 @@ public class GameService extends Service {
         int lv = level(k, v);
         String label = lv < 0 ? "Menunggu" : M_LABEL[k][lv];
         int col = lv < 0 ? 0xFF9AA8C7 : LV_COLOR[lv];
+        if (k == M_BATT && battCharging) {
+            label = v >= 100f ? "Penuh, charger terhubung" : "Sedang mengisi daya";
+            col = PanelStyle.accent(this);
+        }
         sheetChip.setText(label);
         sheetChip.setTextColor(col);
         sheetChip.setBackground(PanelStyle.box(this, 0x24000000 | (col & 0xFFFFFF), 0x77000000 | (col & 0xFFFFFF), 99));
@@ -1541,7 +1547,11 @@ public class GameService extends Service {
         sheetMin.setText(n > 0 ? shortVal(k, mn) : "--");
         sheetAvg.setText(n > 0 ? shortVal(k, sum / n) : "--");
         sheetMax.setText(n > 0 ? shortVal(k, mx) : "--");
-        sheetTip.setText(lv < 0 ? "Data belum masuk, tunggu beberapa detik." : M_TIP[k][lv]);
+        if (k == M_BATT && battCharging) {
+            sheetTip.setText("Sedang mengecas. Main sambil mengecas bisa membuat HP lebih hangat; pakai charger asli.");
+        } else {
+            sheetTip.setText(lv < 0 ? "Data belum masuk, tunggu beberapa detik." : M_TIP[k][lv]);
+        }
     }
 
     // ---- lembar waktu bermain
@@ -2301,10 +2311,34 @@ public class GameService extends Service {
         updateTemp();
     }
 
+    /** Tanda "sedang mengisi daya" di kotak baterai: label berganti dan muncul petir kecil. */
+    private void applyCharging(boolean charging) {
+        boolean changed = charging != battCharging;
+        battCharging = charging;
+        if (tvBattLbl == null) return;
+        if (charging) {
+            tvBattLbl.setText("MENGISI");
+            int ac = PanelStyle.accent(this);
+            tvBattLbl.setTextColor(ac);
+            android.graphics.drawable.Drawable d = getResources().getDrawable(R.drawable.ic_bolt).mutate();
+            d.setColorFilter(ac, android.graphics.PorterDuff.Mode.SRC_IN);
+            int sz = dp(11);
+            d.setBounds(0, 0, sz, sz);
+            tvBattLbl.setCompoundDrawables(d, null, null, null);
+            tvBattLbl.setCompoundDrawablePadding(dp(3));
+        } else {
+            tvBattLbl.setText("BATERAI");
+            tvBattLbl.setTextColor(0xFF9AA8C7);
+            tvBattLbl.setCompoundDrawables(null, null, null, null);
+        }
+        if (changed && sheetOpen && sheetKey == M_BATT) updateSheet();
+    }
+
     private void updateTemp() {
         SysInfo.Batt b = SysInfo.battery(this);
         showTile(M_TEMP, b.tempC, String.valueOf(Math.round(b.tempC)));
         showTile(M_BATT, b.level, String.valueOf(b.level));
+        applyCharging(b.charging);
         updateHint(lastFps);
     }
 
