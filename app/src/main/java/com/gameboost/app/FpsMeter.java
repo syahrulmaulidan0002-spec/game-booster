@@ -41,6 +41,75 @@ final class FpsMeter {
         return noLayer ? ERR_NOLAYER : ERR_NODATA;
     }
 
+    /** Hasil ukur kehalusan: fps, jumlah frame tersendat, selang terlama (ms). fps<0 = gagal (kode ERR_*). */
+    static final class Detail {
+        int fps = ERR_NODATA, frames, jank;
+        float worstMs;
+    }
+
+    static Detail detail(String pkg) {
+        Detail d = new Detail();
+        if (!ShizukuHelper.ready()) { d.fps = ERR_SHIZUKU; return d; }
+        if (pkg == null || pkg.isEmpty() || !SAFE.matcher(pkg).matches()) { d.fps = ERR_NOGAME; return d; }
+        String script = "LIST=$(dumpsys SurfaceFlinger --list 2>/dev/null | grep -F '" + pkg
+                + "' | grep -v -e 'Background for' -e 'Bounds for' | head -n 8)\n"
+                + "if [ -z \"$LIST\" ]; then echo GB_NOLAYER; else\n"
+                + "echo \"$LIST\" | while IFS= read -r L; do\n"
+                + "  if [ -n \"$L\" ]; then echo \"GB_LAYER $L\"; dumpsys SurfaceFlinger --latency \"$L\" 2>/dev/null; fi\n"
+                + "done; fi\n";
+        String out = ShizukuHelper.exec(script);
+        if (out == null) { d.fps = ERR_SHIZUKU; return d; }
+        if (out.contains("GB_NOLAYER")) { d.fps = ERR_NOLAYER; return d; }
+        String[] parts = out.split("GB_LAYER ");
+        for (int p = 1; p < parts.length; p++) {
+            Detail x = detailOf(parts[p]);
+            if (x.fps > d.fps) d = x;
+        }
+        return d;
+    }
+
+    private static Detail detailOf(String section) {
+        Detail d = new Detail();
+        String[] lines = section.split("\n");
+        long[] t = new long[lines.length];
+        int n = 0;
+        for (int i = 1; i < lines.length; i++) {
+            String[] c = lines[i].trim().split("\\s+");
+            if (c.length < 3) continue;
+            try {
+                long v = Long.parseLong(c[1]);
+                if (v > 0 && v != INVALID) t[n++] = v;
+            } catch (NumberFormatException ignored) {
+            }
+        }
+        if (n < 8) return d;
+        java.util.Arrays.sort(t, 0, n);
+        long last = t[n - 1];
+        int from = 0;
+        while (from < n && t[from] < last - 2_000_000_000L) from++;     // 2 detik terakhir
+        int cnt = n - from;
+        if (cnt < 5) return d;
+        long[] iv = new long[cnt - 1];
+        for (int i = 0; i < cnt - 1; i++) iv[i] = t[from + i + 1] - t[from + i];
+        long[] sorted = iv.clone();
+        java.util.Arrays.sort(sorted);
+        long med = sorted[sorted.length / 2];
+        long lim = Math.max(2 * med, 40_000_000L);
+        long worst = 0;
+        int jank = 0;
+        for (long v : iv) {
+            if (v > lim) jank++;
+            if (v > worst) worst = v;
+        }
+        long span = last - t[from];
+        if (span <= 0) return d;
+        d.fps = Math.max(1, Math.min(240, Math.round((cnt - 1) * 1_000_000_000f / span)));
+        d.frames = cnt;
+        d.jank = jank;
+        d.worstMs = worst / 1_000_000f;
+        return d;
+    }
+
     /** Dari beberapa layer, ambil FPS terbesar (layer isi game yang paling aktif). */
     static int parseBest(String out) {
         int best = -1;

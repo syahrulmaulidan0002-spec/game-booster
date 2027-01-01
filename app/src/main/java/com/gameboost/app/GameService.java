@@ -160,6 +160,7 @@ public class GameService extends Service {
 
     // Catatan sesi (untuk ringkasan)
     private long sessionStart = 0;
+    private Companion cat;
     private int startBatt = 0;
     private float peakTemp = 0f;
     private int cpuSum, cpuN, gpuSum, gpuN;
@@ -378,6 +379,7 @@ public class GameService extends Service {
         running = true;
 
         sessionStart = SystemClock.elapsedRealtime();
+        startCat();
         sessionWall = System.currentTimeMillis();
         lastEntryId = 0;
         traceTicks = 0;
@@ -447,6 +449,7 @@ public class GameService extends Service {
         handler.removeCallbacks(clockTask);
         AlertOverlay.dismiss();
         alertShowing = false;
+        stopCat();
         stopSampling();
         stopNetMon();
         RecordService.disarm(this);
@@ -1729,10 +1732,50 @@ public class GameService extends Service {
      * lalu kembalikan game ke depan. Selama itu sesi game otomatis tidak dianggap selesai.
      */
     private void openMusicApp(final String pkg) {
+        openMusicIntent(pkg, null);
+    }
+
+    private void startCat() {
+        if (cat != null || !Prefs.flag(this, "cat")) return;
+        if (!android.provider.Settings.canDrawOverlays(this)) return;
+        cat = new Companion(this, catHost);
+        cat.show();
+    }
+
+    private void stopCat() {
+        if (cat == null) return;
+        cat.destroy();
+        cat = null;
+    }
+
+    private final Companion.Host catHost = new Companion.Host() {
+        @Override public int fps() { return expanded ? lastFps : -1; }
+        @Override public NetProbe.Snapshot net() {
+            NetProbe.Monitor m = netMon;
+            return m == null ? null : m.snapshot();
+        }
+        @Override public long sessionSec() { return Math.max(0, (SystemClock.elapsedRealtime() - sessionStart) / 1000); }
+        @Override public String gamePkg() { return gamePkg; }
+        @Override public void openMusicIntent(String pkg, Intent launch) { GameService.this.openMusicIntent(pkg, launch); }
+    };
+
+    /** launch == null: buka aplikasi musik biasa; selain itu jalankan intent itu (mis. cari-lalu-putar). */
+    private void openMusicIntent(final String pkg, Intent launch) {
         if (pkg == null || pkg.isEmpty()) return;
         // sudah berbunyi: pengguna sengaja membuka aplikasinya, jadi jangan dikembalikan ke game otomatis
-        final boolean wasPlaying = MusicWatcher.get(this).playingNow(pkg);
-        if (!MusicApps.open(this, pkg)) {
+        final boolean wasPlaying = launch == null && MusicWatcher.get(this).playingNow(pkg);
+        boolean opened;
+        if (launch == null) {
+            opened = MusicApps.open(this, pkg);
+        } else {
+            try {
+                startActivity(launch);
+                opened = true;
+            } catch (Throwable t) {
+                opened = MusicApps.open(this, pkg);
+            }
+        }
+        if (!opened) {
             Toast.makeText(this, "Aplikasi musik tidak bisa dibuka", Toast.LENGTH_SHORT).show();
             return;
         }
@@ -1991,6 +2034,7 @@ public class GameService extends Service {
         pushHist(M_BATT, b.level);
         float ping = pingNow();
         if (!Float.isNaN(ping)) pushHist(M_PING, ping);
+        if (cat != null) cat.onSample();
     }
 
     private static String fpsReason(int code) {

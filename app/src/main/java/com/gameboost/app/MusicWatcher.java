@@ -519,6 +519,62 @@ final class MusicWatcher {
         }
     }
 
+    // ---------------------------------------------------------------- perintah suara/ketik dari kucing
+
+    /** Putar (bukan bergantian). Mengembalikan false bila tidak ada sesi yang bisa dikendalikan. */
+    boolean play() {
+        if (controller == null) return false;
+        try {
+            controller.getTransportControls().play();
+            return true;
+        } catch (Exception e) {
+            return false;
+        }
+    }
+
+    boolean pause() {
+        if (controller == null) return false;
+        try {
+            controller.getTransportControls().pause();
+            return true;
+        } catch (Exception e) {
+            return false;
+        }
+    }
+
+    /**
+     * Minta aplikasi memutar lagu hasil pencarian. Bila aplikasinya punya sesi hidup, dikirim lewat sesinya;
+     * bila tidak, mengembalikan false dan pemanggil membuka aplikasinya dengan intent pencarian.
+     */
+    boolean playSearch(String p, String query) {
+        if (sessionList == null || p == null) return false;
+        for (MediaController c : sessionList) {
+            if (p.equals(c.getPackageName())) {
+                try {
+                    android.os.Bundle ex = new android.os.Bundle();
+                    ex.putString(android.provider.MediaStore.EXTRA_MEDIA_FOCUS, "vnd.android.cursor.item/*");
+                    ex.putString(android.app.SearchManager.QUERY, query);
+                    c.getTransportControls().playFromSearch(query, ex);
+                    preferPkg = p;
+                    pick(sessionList);
+                    return true;
+                } catch (Exception ignored) {
+                }
+            }
+        }
+        return false;
+    }
+
+    /** Intent pencarian-lalu-putar untuk aplikasi tertentu (dipakai bila sesinya belum ada). */
+    static Intent searchIntent(String p, String query) {
+        Intent i = new Intent(android.provider.MediaStore.INTENT_ACTION_MEDIA_PLAY_FROM_SEARCH);
+        i.setPackage(p);
+        i.putExtra(android.provider.MediaStore.EXTRA_MEDIA_FOCUS, "vnd.android.cursor.item/*");
+        i.putExtra(android.app.SearchManager.QUERY, query);
+        i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+        return i;
+    }
+
     /** Periksa ulang keadaan sesi yang ada (tanpa menunggu pemberitahuan sistem). */
     void repick() {
         if (listener != null && sessionList != null) pick(sessionList, true);

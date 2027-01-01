@@ -239,6 +239,61 @@ public class SettingsActivity extends Activity {
                 });
         c.addView(mus, Dz.mw(this, 0));
 
+        // kucing penemani
+        c.addView(Dz.groupLabel(this, "KUCING PENEMANI"));
+        LinearLayout catCard = SetelanKit.card(this);
+        flagRow(catCard, R.drawable.dz_play, Dz.PRI, "Kucing penemani",
+                "Kucing kecil melayang di atas game. Ketuk untuk info Wi-Fi, internet, FPS, patah-patah, lama main, obrolan, dan putar lagu Spotify.", "cat");
+        LinearLayout aiBlk = new LinearLayout(this);
+        aiBlk.setOrientation(LinearLayout.VERTICAL);
+        aiBlk.setPadding(dp(14), dp(14), dp(14), dp(14));
+        aiBlk.addView(Dz.t(this, "Kunci AI gratis (Gemini)", 14.5f, Dz.ink(), 600));
+        aiBlk.addView(Dz.body(this, "Buat kunci gratis di aistudio.google.com/apikey lalu tempel di sini. "
+                + "Kunci hanya tersimpan di HP ini. Yang dikirim ke Google hanya teks obrolan dan ringkasan data HP, tidak ada gambar layar. "
+                + "Batas pemakaian gratis ditentukan Google dan bisa berubah. Tanpa kunci, kucing tetap menjawab soal data HP dan memutar lagu.", 12, Dz.mut()), Dz.mw(this, 6));
+        final android.widget.EditText keyIn = new android.widget.EditText(this);
+        keyIn.setSingleLine(true);
+        keyIn.setHint("Tempel kunci AI");
+        keyIn.setTextSize(13);
+        keyIn.setTextColor(Dz.ink());
+        keyIn.setHintTextColor(Dz.mut());
+        keyIn.setInputType(android.text.InputType.TYPE_CLASS_TEXT | android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD);
+        keyIn.setText(prefs.getString(CatAi.PREF_KEY, ""));
+        aiBlk.addView(keyIn, Dz.mw(this, 10));
+        final TextView aiMsg = Dz.body(this, "", 12, Dz.mut());
+        LinearLayout btns = new LinearLayout(this);
+        btns.setOrientation(LinearLayout.HORIZONTAL);
+        TextView save = Dz.chip(this, "Simpan dan uji", Dz.chip(), Dz.chipInk(), 13);
+        save.setPadding(dp(16), dp(9), dp(16), dp(9));
+        save.setOnClickListener(new View.OnClickListener() {
+            @Override public void onClick(View v) {
+                final String k = keyIn.getText().toString().trim();
+                prefs.edit().putString(CatAi.PREF_KEY, k).remove("ai_models").apply();
+                if (k.isEmpty()) {
+                    aiMsg.setText("Kunci dihapus.");
+                    return;
+                }
+                aiMsg.setText("Menguji kunci...");
+                new Thread(new Runnable() {
+                    @Override public void run() {
+                        final String err = CatAi.test(SettingsActivity.this);
+                        runOnUiThread(new Runnable() {
+                            @Override public void run() {
+                                aiMsg.setText(err == null ? "Kunci berfungsi." : err);
+                            }
+                        });
+                    }
+                }).start();
+            }
+        });
+        btns.addView(save);
+        aiBlk.addView(btns, Dz.mw(this, 10));
+        aiBlk.addView(aiMsg, Dz.mw(this, 8));
+        aiBlk.addView(Dz.body(this, "Catatan: saat kamu mengetik, papan ketik butuh fokus, jadi game sebentar berhenti menerima sentuhan. "
+                + "FPS dan patah-patah butuh Shizuku. Memutar lagu butuh Spotify dan akses notifikasi untuk GameBoost.", 12, Dz.mut()), Dz.mw(this, 8));
+        catCard.addView(aiBlk);
+        c.addView(catCard, Dz.mw(this, 0));
+
         // lanjutan
         c.addView(Dz.groupLabel(this, "LANJUTAN"));
         LinearLayout adv = SetelanKit.card(this);
