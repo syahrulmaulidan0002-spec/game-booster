@@ -68,7 +68,7 @@ final class PermHelper {
     /** Daftar izin yang masih kurang untuk setelan sekarang, atau null jika sudah lengkap. */
     static String missing(Context c) {
         java.util.List<String> m = new java.util.ArrayList<>();
-        if (Prefs.flag(c, "overlay") && !canOverlay(c)) m.add("Jendela mengambang");
+        if ((Prefs.flag(c, "overlay") || Prefs.flag(c, "cat")) && !canOverlay(c)) m.add("Jendela mengambang");
         if (Prefs.flag(c, "dnd") && Build.VERSION.SDK_INT >= 23 && !GameBooster.hasDndAccess(c)) {
             m.add("Jangan Ganggu");
         }

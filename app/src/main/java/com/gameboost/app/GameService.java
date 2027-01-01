@@ -427,7 +427,7 @@ public class GameService extends Service {
         }
         // Data grafik terus dicatat selama mode game, walau panel sedang tersimpan di tepi layar.
         if (root != null && !sampling) startSampling();
-        if (root != null) startNetMon();
+        if (root != null || cat != null) startNetMon();
         handler.removeCallbacks(tick);
         handler.post(tick);
         if (root != null && p.requested > 0) {
@@ -2034,7 +2034,6 @@ public class GameService extends Service {
         pushHist(M_BATT, b.level);
         float ping = pingNow();
         if (!Float.isNaN(ping)) pushHist(M_PING, ping);
-        if (cat != null) cat.onSample();
     }
 
     private static String fpsReason(int code) {

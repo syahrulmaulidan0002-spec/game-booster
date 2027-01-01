@@ -242,8 +242,22 @@ public class SettingsActivity extends Activity {
         // kucing penemani
         c.addView(Dz.groupLabel(this, "KUCING PENEMANI"));
         LinearLayout catCard = SetelanKit.card(this);
-        flagRow(catCard, R.drawable.dz_play, Dz.PRI, "Kucing penemani",
-                "Kucing kecil melayang di atas game. Ketuk untuk info Wi-Fi, internet, FPS, patah-patah, lama main, obrolan, dan putar lagu Spotify.", "cat");
+        LinearLayout modeBlk = new LinearLayout(this);
+        modeBlk.setOrientation(LinearLayout.VERTICAL);
+        modeBlk.setPadding(dp(14), dp(14), dp(14), dp(14));
+        modeBlk.addView(Dz.t(this, "Tampilan saat main", 14.5f, Dz.ink(), 600));
+        boolean pOn = Prefs.flag(this, "overlay"), cOn = Prefs.flag(this, "cat");
+        int curMode = pOn && cOn ? 2 : cOn ? 1 : 0;
+        DzSeg modeSeg = new DzSeg(this, new String[]{"Panel saja", "Kucing saja", "Keduanya"}, curMode, 32, new DzSeg.OnPick() {
+            @Override public void pick(int m) {
+                prefs.edit().putBoolean("overlay", m != 1).putBoolean("cat", m != 0).apply();
+            }
+        });
+        modeBlk.addView(modeSeg, Dz.mw(this, 10));
+        modeBlk.addView(Dz.body(this, "Panel: angka CPU, GPU, FPS di tepi layar. Kucing: kucing kecil yang bicara sendiri di atas layar; "
+                + "diketuk untuk info Wi-Fi, internet, FPS, patah-patah, lama main, obrolan, dan putar lagu Spotify. "
+                + "Berlaku mulai mode game berikutnya.", 12, Dz.mut()), Dz.mw(this, 8));
+        catCard.addView(modeBlk);
         LinearLayout aiBlk = new LinearLayout(this);
         aiBlk.setOrientation(LinearLayout.VERTICAL);
         aiBlk.setPadding(dp(14), dp(14), dp(14), dp(14));

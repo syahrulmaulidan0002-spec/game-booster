@@ -9,6 +9,7 @@ import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
 import android.os.Handler;
 import android.os.Looper;
+import android.os.SystemClock;
 import android.text.InputType;
 import android.util.DisplayMetrics;
 import android.view.Gravity;
@@ -47,8 +48,10 @@ final class Companion {
     }
 
     private static final String SPOTIFY = "com.spotify.music";
-    private static final int TEXT = 0xFFEAF2FF, MUTED = 0xFF9DB0D3, ACCENT = 0xFF52B3D2,
-            GOOD = 0xFF5BD6A0, WARN = 0xFFFFC857, BAD = 0xFFFF7A7A;
+    // warna mengikuti kucing: bulu krem, garis tinta, pipi merah muda
+    private static final int TEXT = 0xFF2B2B2B, MUTED = 0xFF857A75, ACCENT = 0xFFF4A6A6,
+            GOOD = 0xFF2E9E6B, WARN = 0xFFC98A00, BAD = 0xFFD64545,
+            CREAM = 0xFFFFFBF2, SAND = 0xFFF6EFE4, BLUSH = 0xFFFDE4E4, LINE = 0xFF3A3A3A;
 
     private final Context ctx;
     private final Host host;
@@ -133,6 +136,9 @@ final class Companion {
             catRoot.setOnTouchListener(dragTouch);
             wm.addView(catRoot, catLp);
             catAdded = true;
+            nextQuipAt = SystemClock.elapsedRealtime() + 150000;
+            ui.postDelayed(greet, 3000);
+            ui.postDelayed(ticker, 2500);
         } catch (Throwable t) {
             catAdded = false;
         }
@@ -208,6 +214,7 @@ final class Companion {
         info = i;
         boolean issue = i.wifiLvl == 3 || i.netLvl == 3 || (i.fpsVal > 0 && i.fpsVal < 20);
         badge.setVisibility(issue && !bubbleOpen ? View.VISIBLE : View.GONE);
+        chatter(i);
         if (!bubbleOpen && !talkHold) catView.setState(issue ? CatView.WORRIED : musicPlaying() ? CatView.MUSIC : CatView.IDLE);
     }
 
@@ -277,6 +284,7 @@ final class Companion {
         if (!bubbleAdded) buildBubble();
         if (!bubbleAdded) return;
         bubbleOpen = true;
+        placeBubble();
         badge.setVisibility(View.GONE);
         bubble.setVisibility(View.VISIBLE);
         bubble.setAlpha(0f);
@@ -286,6 +294,19 @@ final class Companion {
         setCatState(CatView.TALK, 1800);
         refreshNow();
         ui.postDelayed(loop, 2500);
+    }
+
+    /** Gelembung muncul di samping kucing (sisi yang lega), bukan di tengah layar. */
+    private void placeBubble() {
+        int w = bubLp.width;
+        boolean right = catLp.x + dp(38) < dm.widthPixels / 2;
+        bubLp.x = right ? catLp.x + dp(76) + dp(6) : catLp.x - w - dp(6);
+        bubLp.x = Math.max(dp(4), Math.min(dm.widthPixels - w - dp(4), bubLp.x));
+        bubLp.y = Math.max(dp(8), Math.min(dm.heightPixels / 2, catLp.y - dp(20)));
+        try {
+            wm.updateViewLayout(bubble, bubLp);
+        } catch (Throwable ignored) {
+        }
     }
 
     private void closeBubble() {
@@ -306,7 +327,7 @@ final class Companion {
     };
 
     private void setCatState(String st, long holdMs) {
-        headCat.setState(st);
+        if (headCat != null) headCat.setState(st);
         catView.setState(st);
         talkHold = true;
         ui.removeCallbacks(releaseTalk);
@@ -337,29 +358,29 @@ final class Companion {
         GradientDrawable g = new GradientDrawable();
         g.setColor(color);
         g.setCornerRadius(dp(r));
-        if (stroke != 0) g.setStroke(dp(1), stroke);
+        if (stroke != 0) g.setStroke(Math.max(1, Math.round(dens * 1.5f)), stroke);
         return g;
     }
 
     private void buildBubble() {
         try {
             final int maxH = dm.heightPixels - dp(40);
-            final int w = Math.min(dp(320), dm.widthPixels - dp(24));
+            final int w = Math.min(dp(268), dm.widthPixels - dp(76) - dp(16));
 
             LinearLayout col = new LinearLayout(ctx);
             col.setOrientation(LinearLayout.VERTICAL);
-            col.setPadding(dp(14), dp(12), dp(14), dp(14));
+            col.setPadding(dp(12), dp(10), dp(12), dp(12));
 
             // kepala
             LinearLayout head = new LinearLayout(ctx);
             head.setGravity(Gravity.CENTER_VERTICAL);
             headCat = new CatView(ctx);
-            head.addView(headCat, new LinearLayout.LayoutParams(dp(48), dp(48)));
+            head.addView(headCat, new LinearLayout.LayoutParams(dp(40), dp(40)));
             LinearLayout ht = new LinearLayout(ctx);
             ht.setOrientation(LinearLayout.VERTICAL);
             ht.setPadding(dp(8), 0, dp(8), 0);
-            ht.addView(label("Kucing penemani", 14.5f, TEXT, true));
-            say = label("Halo! Aku temani mainmu.", 12, MUTED, false);
+            ht.addView(label("Kucing penemani", 13.5f, TEXT, true));
+            say = label("Halo! Aku temani mainmu.", 11, MUTED, false);
             ht.addView(say);
             head.addView(ht, new LinearLayout.LayoutParams(0, -2, 1f));
             TextView x = label("✕", 16, MUTED, true);
@@ -374,14 +395,14 @@ final class Companion {
             String[] names = {"Wi-Fi", "Internet", "FPS", "Patah-patah", "Lama main"};
             LinearLayout box = new LinearLayout(ctx);
             box.setOrientation(LinearLayout.VERTICAL);
-            box.setBackground(round(0x14FFFFFF, 12, 0));
-            box.setPadding(dp(12), dp(8), dp(12), dp(8));
+            box.setBackground(round(SAND, 12, 0));
+            box.setPadding(dp(10), dp(5), dp(10), dp(5));
             for (int i = 0; i < names.length; i++) {
                 LinearLayout row = new LinearLayout(ctx);
-                row.setPadding(0, dp(3), 0, dp(3));
-                TextView n = label(names[i], 12, MUTED, false);
-                row.addView(n, new LinearLayout.LayoutParams(dp(82), -2));
-                infoVal[i] = label("...", 12.5f, TEXT, true);
+                row.setPadding(0, dp(2), 0, dp(2));
+                TextView n = label(names[i], 11, MUTED, false);
+                row.addView(n, new LinearLayout.LayoutParams(dp(72), -2));
+                infoVal[i] = label("...", 11.5f, TEXT, true);
                 row.addView(infoVal[i], new LinearLayout.LayoutParams(0, -2, 1f));
                 box.addView(row);
             }
@@ -394,7 +415,7 @@ final class Companion {
             chatBox.setOrientation(LinearLayout.VERTICAL);
             chatScroll = new ScrollView(ctx);
             chatScroll.addView(chatBox);
-            LinearLayout.LayoutParams cp = new LinearLayout.LayoutParams(-1, dp(96));
+            LinearLayout.LayoutParams cp = new LinearLayout.LayoutParams(-1, dp(72));
             cp.topMargin = dp(10);
             col.addView(chatScroll, cp);
 
@@ -405,8 +426,8 @@ final class Companion {
             String[][] cs = {{"Putar lagu", "putar "}, {"Jeda", "jeda"}, {"Lanjut", "lanjut"},
                     {"Ganti lagu", "ganti lagu"}, {"Cek HP", "cek hp"}};
             for (final String[] c : cs) {
-                TextView t = label(c[0], 12, 0xFF0B1B33, true);
-                t.setBackground(round(ACCENT, 14, 0));
+                TextView t = label(c[0], 11.5f, TEXT, true);
+                t.setBackground(round(BLUSH, 14, ACCENT));
                 t.setPadding(dp(12), dp(6), dp(12), dp(6));
                 t.setOnClickListener(new View.OnClickListener() {
                     @Override public void onClick(View v) {
@@ -434,15 +455,15 @@ final class Companion {
             LinearLayout inRow = new LinearLayout(ctx);
             inRow.setGravity(Gravity.CENTER_VERTICAL);
             input = new EditText(ctx);
-            input.setHint("Ketik pesan atau 'putar <judul>'");
-            input.setHintTextColor(0xFF6F82A6);
+            input.setHint("Ketik pesan atau putar <judul>");
+            input.setHintTextColor(0xFFB0A49E);
             input.setTextColor(TEXT);
-            input.setTextSize(13);
+            input.setTextSize(12.5f);
             input.setSingleLine(true);
             input.setInputType(InputType.TYPE_CLASS_TEXT);
             input.setImeOptions(EditorInfo.IME_ACTION_SEND);
-            input.setBackground(round(0x1FFFFFFF, 14, 0));
-            input.setPadding(dp(12), dp(8), dp(12), dp(8));
+            input.setBackground(round(SAND, 14, 0));
+            input.setPadding(dp(12), dp(7), dp(12), dp(7));
             input.setOnTouchListener(new View.OnTouchListener() {
                 @Override public boolean onTouch(View v, MotionEvent e) {
                     if (e.getAction() == MotionEvent.ACTION_DOWN && !typing) {
@@ -465,9 +486,9 @@ final class Companion {
                 }
             });
             inRow.addView(input, new LinearLayout.LayoutParams(0, -2, 1f));
-            TextView sb = label("Kirim", 12.5f, 0xFF0B1B33, true);
-            sb.setBackground(round(ACCENT, 14, 0));
-            sb.setPadding(dp(14), dp(9), dp(14), dp(9));
+            TextView sb = label("Kirim", 12, TEXT, true);
+            sb.setBackground(round(ACCENT, 14, LINE));
+            sb.setPadding(dp(13), dp(8), dp(13), dp(8));
             sb.setOnClickListener(new View.OnClickListener() {
                 @Override public void onClick(View v) { send(); }
             });
@@ -489,7 +510,7 @@ final class Companion {
 
             bubble = new LinearLayout(ctx);
             bubble.setOrientation(LinearLayout.VERTICAL);
-            bubble.setBackground(round(0xF2101B30, 20, 0x33FFFFFF));
+            bubble.setBackground(round(CREAM, 20, LINE));
             bubble.addView(outer, new LinearLayout.LayoutParams(-1, -2));
             bubble.setOnTouchListener(new View.OnTouchListener() {
                 @Override public boolean onTouch(View v, MotionEvent e) {
@@ -503,7 +524,7 @@ final class Companion {
                     WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE | WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL
                             | WindowManager.LayoutParams.FLAG_WATCH_OUTSIDE_TOUCH,
                     PixelFormat.TRANSLUCENT);
-            bubLp.gravity = Gravity.CENTER;
+            bubLp.gravity = Gravity.TOP | Gravity.START;
             bubLp.softInputMode = WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE;
             bubble.setVisibility(View.GONE);
             wm.addView(bubble, bubLp);
@@ -542,6 +563,175 @@ final class Companion {
             InputMethodManager im = (InputMethodManager) ctx.getSystemService(Context.INPUT_METHOD_SERVICE);
             if (im != null) im.hideSoftInputFromWindow(input.getWindowToken(), 0);
         } catch (Throwable ignored) {
+        }
+    }
+
+
+    // ---------------------------------------------------------------- teks kucing di atas layar
+
+    private final Runnable ticker = new Runnable() {
+        @Override public void run() {
+            if (destroyed) return;
+            try {
+                onSample();
+            } catch (Throwable ignored) {
+            }
+            ui.postDelayed(this, 2500);
+        }
+    };
+
+    private final Runnable greet = new Runnable() {
+        @Override public void run() { speak("Halo! Aku temani main ya.", CatView.TALK); }
+    };
+
+    private final java.util.Map<String, Long> stamps = new java.util.HashMap<>();
+    private final java.util.Random rnd = new java.util.Random();
+    private long lastSpeakAt = 0, nextQuipAt = 0;
+    private int lastMin = 0, lastOnline = -1;
+    private boolean lastCharging;
+    private String lastTitle = "";
+
+    private static final String[] QUIPS = {"Masih semangat nih?", "Aku jaga dari sini, tenang.",
+            "Jangan lupa kedip ya.", "Meow. Itu saja.", "Kalau bosan, suruh aku putar lagu.",
+            "Kelihatannya kamu jago.", "Sstt, aku tidak tidur kok."};
+
+    private boolean cool(String key, long ms) {
+        long now = SystemClock.elapsedRealtime();
+        Long t = stamps.get(key);
+        if (t != null && now - t < ms) return false;
+        stamps.put(key, now);
+        return true;
+    }
+
+    private boolean canSpeak() {
+        return !bubbleOpen && !typing && SystemClock.elapsedRealtime() - lastSpeakAt > 8000;
+    }
+
+    private void chatter(Info i) {
+        if (!canSpeak()) return;
+        long now = SystemClock.elapsedRealtime();
+        int on = i.online ? 1 : 0;
+        if (lastOnline != -1 && on != lastOnline) {
+            lastOnline = on;
+            if (on == 0) speak("Yah, internetnya putus...", CatView.WORRIED);
+            else speak("Internet balik lagi!", CatView.TALK);
+            return;
+        }
+        lastOnline = on;
+        if (i.netLvl == 3 && i.online && cool("net", 90000)) {
+            speak(rnd.nextBoolean() ? "Jaringanmu mulai jelek nih, hati-hati ya." : "Pingnya naik, gamenya bisa tersendat.", CatView.WORRIED);
+            return;
+        }
+        if (i.wifiLvl == 3 && i.online && cool("wifi", 150000)) {
+            speak("Sinyal Wi-Fi lemah. Coba dekat router?", CatView.WORRIED);
+            return;
+        }
+        if (i.fpsVal > 0 && i.fpsVal < 20 && cool("fps", 120000)) {
+            speak("FPS-nya turun banyak, lagi berat ya?", CatView.WORRIED);
+            return;
+        }
+        try {
+            SysInfo.Batt b = SysInfo.battery(ctx);
+            if (b.tempC >= 45 && cool("hot", 240000)) {
+                speak("Panas banget! Istirahat dulu yuk.", CatView.WORRIED);
+                return;
+            }
+            if (b.tempC >= 42 && cool("warm", 300000)) {
+                speak("HP-nya mulai hangat, kasih napas sebentar?", CatView.WORRIED);
+                return;
+            }
+            if (b.level <= 15 && !b.charging && cool("batt", 400000)) {
+                speak("Baterai tinggal " + b.level + "%. Siapkan charger!", CatView.WORRIED);
+                return;
+            }
+            if (b.charging && !lastCharging && cool("chg", 60000)) {
+                lastCharging = true;
+                speak("Lagi ngecas, aman.", CatView.TALK);
+                return;
+            }
+            lastCharging = b.charging;
+        } catch (Throwable ignored) {
+        }
+        int min = (int) (host.sessionSec() / 60);
+        if (min >= 30 && min / 30 > lastMin / 30) {
+            lastMin = min;
+            speak("Sudah main " + (min >= 60 ? (min / 60) + " jam" + (min % 60 >= 30 ? " 30 menit" : "") : min + " menit") + ". Minum dulu?", CatView.TEASE);
+            return;
+        }
+        lastMin = min;
+        try {
+            MusicWatcher mw = MusicWatcher.get(ctx);
+            String t = mw.title();
+            if (mw.playing() && t != null && !t.isEmpty() && !t.equals(lastTitle)) {
+                lastTitle = t;
+                if (cool("song", 15000)) {
+                    speak("Lagu: " + t, CatView.MUSIC);
+                    return;
+                }
+            }
+        } catch (Throwable ignored) {
+        }
+        if (now >= nextQuipAt) {
+            nextQuipAt = now + 240000 + rnd.nextInt(180000);
+            speak(QUIPS[rnd.nextInt(QUIPS.length)], CatView.TEASE);
+        }
+    }
+
+    private LinearLayout toastBox;
+    private CatView toastCat;
+    private TextView toastText;
+    private boolean toastAdded;
+
+    private final Runnable hideToast = new Runnable() {
+        @Override public void run() {
+            if (toastBox == null) return;
+            toastBox.animate().alpha(0f).translationY(-dp(8)).setDuration(220).withEndAction(new Runnable() {
+                @Override public void run() { if (toastBox != null) toastBox.setVisibility(View.GONE); }
+            }).start();
+        }
+    };
+
+    /** Teks singkat di atas layar. Tidak bisa disentuh, jadi sentuhan tetap masuk ke game. */
+    private void speak(String text, String catState) {
+        if (destroyed || !catAdded) return;
+        try {
+            if (!toastAdded) {
+                toastBox = new LinearLayout(ctx);
+                toastBox.setGravity(Gravity.CENTER_VERTICAL);
+                toastBox.setPadding(dp(6), dp(4), dp(14), dp(4));
+                toastBox.setBackground(round(CREAM, 22, LINE));
+                toastCat = new CatView(ctx);
+                toastBox.addView(toastCat, new LinearLayout.LayoutParams(dp(34), dp(34)));
+                toastText = label("", 12.5f, TEXT, true);
+                toastText.setMaxWidth(Math.min(dp(280), dm.widthPixels - dp(90)));
+                toastText.setMaxLines(2);
+                LinearLayout.LayoutParams tp = new LinearLayout.LayoutParams(-2, -2);
+                tp.leftMargin = dp(6);
+                toastBox.addView(toastText, tp);
+                WindowManager.LayoutParams lp = new WindowManager.LayoutParams(-2, -2,
+                        WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
+                        WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE | WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE
+                                | WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL,
+                        PixelFormat.TRANSLUCENT);
+                lp.gravity = Gravity.TOP | Gravity.CENTER_HORIZONTAL;
+                lp.y = dp(16);
+                toastBox.setVisibility(View.GONE);
+                wm.addView(toastBox, lp);
+                toastAdded = true;
+            }
+            lastSpeakAt = SystemClock.elapsedRealtime();
+            toastText.setText(text);
+            toastCat.setState(catState);
+            ui.removeCallbacks(hideToast);
+            toastBox.animate().cancel();
+            toastBox.setVisibility(View.VISIBLE);
+            toastBox.setAlpha(0f);
+            toastBox.setTranslationY(-dp(8));
+            toastBox.animate().alpha(1f).translationY(0).setDuration(240).start();
+            ui.postDelayed(hideToast, 4200 + text.length() * 40L);
+            setCatState(catState, 4000);
+        } catch (Throwable t) {
+            toastAdded = false;
         }
     }
 
@@ -631,8 +821,8 @@ final class Companion {
     // ---------------------------------------------------------------- obrolan
 
     private void addMsg(boolean user, String text) {
-        TextView t = label(text, 12.5f, user ? 0xFF0B1B33 : TEXT, false);
-        t.setBackground(round(user ? ACCENT : 0x1FFFFFFF, 12, 0));
+        TextView t = label(text, 12, TEXT, false);
+        t.setBackground(round(user ? BLUSH : SAND, 12, user ? ACCENT : 0));
         t.setPadding(dp(10), dp(6), dp(10), dp(6));
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-2, -2);
         lp.topMargin = dp(4);
@@ -801,6 +991,11 @@ final class Companion {
             if (catAdded) wm.removeView(catRoot);
         } catch (Throwable ignored) {
         }
+        try {
+            if (toastAdded) wm.removeView(toastBox);
+        } catch (Throwable ignored) {
+        }
+        toastAdded = false;
         bubbleAdded = catAdded = false;
     }
 }
