@@ -577,18 +577,6 @@ final class MusicWatcher {
 
     boolean attached() { return attached; }
 
-    /** Posisi lagu sekarang (ms), diperkirakan dari waktu pembaruan terakhir. -1 bila tidak diketahui. */
-    long position() {
-        PlaybackState st = state;
-        if (st == null) return -1;
-        long pos = st.getPosition();
-        if (playing()) {
-            long dt = SystemClock.elapsedRealtime() - st.getLastPositionUpdateTime();
-            if (dt > 0) pos += (long) (dt * st.getPlaybackSpeed());
-        }
-        return Math.max(0, pos);
-    }
-
     /** Bangunkan aplikasi musik di latar (tombol media) supaya sesinya muncul, tanpa membuka layarnya. */
     void wake(String p) { sendPlayKey(p); }
 
