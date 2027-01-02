@@ -258,6 +258,8 @@ public class SettingsActivity extends Activity {
                 + "diketuk untuk info Wi-Fi, internet, FPS, patah-patah, lama main, obrolan, dan putar lagu Spotify. "
                 + "Berlaku mulai mode game berikutnya.", 12, Dz.mut()), Dz.mw(this, 8));
         catCard.addView(modeBlk);
+        flagRow(catCard, R.drawable.dz_play, Dz.PRI, "Lirik sinkron",
+                "Lirik lagu tampil dua baris di atas kucing. Diambil dari lrclib.net lewat internet; tidak semua lagu ada.", "lyrics");
 
         LinearLayout plBlk = new LinearLayout(this);
         plBlk.setOrientation(LinearLayout.VERTICAL);

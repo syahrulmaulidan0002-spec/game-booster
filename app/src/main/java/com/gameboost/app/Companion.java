@@ -142,6 +142,7 @@ final class Companion {
             nextQuipAt = SystemClock.elapsedRealtime() + 150000;
             ui.postDelayed(greet, 3000);
             ui.postDelayed(ticker, 2500);
+            ui.postDelayed(lyricTick, 1000);
         } catch (Throwable t) {
             catAdded = false;
         }
@@ -427,7 +428,7 @@ final class Companion {
             hs.setHorizontalScrollBarEnabled(false);
             LinearLayout chips = new LinearLayout(ctx);
             String[][] cs = {{"Putar lagu", "putar "}, {"Playlist", "playlist "}, {"Jeda", "jeda"}, {"Lanjut", "lanjut"},
-                    {"Ganti lagu", "ganti lagu"}, {"Screenshot", "screenshot"}, {"Rekam", "rekam"}, {"Cek HP", "cek hp"}};
+                    {"Ganti lagu", "ganti lagu"}, {"Lirik", "lirik"}, {"Screenshot", "screenshot"}, {"Rekam", "rekam"}, {"Cek HP", "cek hp"}};
             for (final String[] c : cs) {
                 TextView t = label(c[0], 11.5f, TEXT, true);
                 t.setBackground(round(BLUSH, 14, ACCENT));
@@ -738,6 +739,152 @@ final class Companion {
         }
     }
 
+
+    // ---------------------------------------------------------------- lirik sinkron di atas kucing
+
+    private LinearLayout lyricBox;
+    private TextView lyric1, lyric2;
+    private boolean lyricAdded, lyricShown, lyricFetching;
+    private WindowManager.LayoutParams lyricLp;
+    private Lyrics lyrics;
+    private String lyricKey = "", lyricWanted = "";
+    private int lyricPage = -2, lyricX = -1, lyricY = -1, lyricG = -1;
+    private long lyricFailAt = 0;
+
+    private boolean lyricsOn() { return Prefs.flag(ctx, "lyrics"); }
+
+    private final Runnable lyricTick = new Runnable() {
+        @Override public void run() {
+            if (destroyed) return;
+            try {
+                lyricStep();
+            } catch (Throwable ignored) {
+            }
+            ui.postDelayed(this, 250);
+        }
+    };
+
+    private void lyricStep() {
+        MusicWatcher mw = MusicWatcher.get(ctx);
+        if (!catAdded || hidden || bubbleOpen || !lyricsOn() || !mw.playing()) {
+            showLyric(false);
+            return;
+        }
+        final String title = mw.title(), artist = mw.artist();
+        String key = title + "|" + artist;
+        if (!key.equals(lyricKey)) {
+            lyricKey = key;
+            lyrics = null;
+            lyricPage = -2;
+            lyricFailAt = 0;
+        }
+        if (lyrics == null) {
+            showLyric(false);
+            if (!lyricFetching && SystemClock.elapsedRealtime() - lyricFailAt > 30000 && title != null && !title.isEmpty()) {
+                lyricFetching = true;
+                final String want = key;
+                final long dur = mw.duration();
+                io2.execute(new Runnable() {
+                    @Override public void run() {
+                        final Lyrics l = Lyrics.fetch(title, artist, dur);
+                        ui.post(new Runnable() {
+                            @Override public void run() {
+                                lyricFetching = false;
+                                if (destroyed || !want.equals(lyricKey)) return;
+                                if (l == null) lyricFailAt = SystemClock.elapsedRealtime();
+                                else lyrics = l;
+                            }
+                        });
+                    }
+                });
+            }
+            return;
+        }
+        long pos = mw.position();
+        if (pos < 0) {
+            showLyric(false);
+            return;
+        }
+        int idx = lyrics.indexAt(pos + 250);
+        int page = Math.max(0, idx) / 2;
+        int a = page * 2, b = a + 1;
+        if (page != lyricPage || lyric1.getTag() == null || ((Integer) lyric1.getTag()) != idx) {
+            lyricPage = page;
+            lyric1.setText(a < lyrics.lines.length ? lyrics.lines[a] : "");
+            lyric2.setText(b < lyrics.lines.length ? lyrics.lines[b] : "");
+            lyric1.setTag(idx);
+        }
+        boolean first = idx == a;
+        boolean second = idx == b;
+        lyric1.setTextColor(first ? TEXT : MUTED);
+        lyric1.setTypeface(first ? Typeface.DEFAULT_BOLD : Typeface.DEFAULT);
+        lyric2.setTextColor(second ? TEXT : MUTED);
+        lyric2.setTypeface(second ? Typeface.DEFAULT_BOLD : Typeface.DEFAULT);
+        lyric2.setVisibility(lyric2.getText().length() == 0 ? View.GONE : View.VISIBLE);
+        showLyric(true);
+        placeLyric();
+    }
+
+    private void buildLyric() {
+        lyricBox = new LinearLayout(ctx);
+        lyricBox.setOrientation(LinearLayout.VERTICAL);
+        lyricBox.setBackground(round(CREAM, 16, LINE));
+        lyricBox.setPadding(dp(12), dp(7), dp(12), dp(7));
+        lyric1 = label("", 12.5f, TEXT, true);
+        lyric2 = label("", 12.5f, MUTED, false);
+        lyric1.setGravity(Gravity.CENTER);
+        lyric2.setGravity(Gravity.CENTER);
+        lyric1.setMaxLines(2);
+        lyric2.setMaxLines(2);
+        lyricBox.addView(lyric1, new LinearLayout.LayoutParams(-1, -2));
+        lyricBox.addView(lyric2, new LinearLayout.LayoutParams(-1, -2));
+        int w = Math.min(dp(280), dm.widthPixels - dp(24));
+        lyricLp = new WindowManager.LayoutParams(w, -2,
+                WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
+                WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE | WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE
+                        | WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL,
+                PixelFormat.TRANSLUCENT);
+        lyricBox.setVisibility(View.GONE);
+        wm.addView(lyricBox, lyricLp);
+        lyricAdded = true;
+    }
+
+    /** Di atas kucing (atau di bawahnya bila kucing dekat tepi atas). Tidak bisa disentuh. */
+    private void placeLyric() {
+        if (!lyricAdded) return;
+        boolean above = catLp.y > dp(90);
+        int g = (above ? Gravity.BOTTOM : Gravity.TOP) | Gravity.START;
+        int x = Math.max(dp(4), Math.min(dm.widthPixels - lyricLp.width - dp(4), catLp.x + dp(38) - lyricLp.width / 2));
+        int y = above ? dm.heightPixels - catLp.y + dp(4) : catLp.y + dp(76) + dp(4);
+        if (g == lyricG && x == lyricX && y == lyricY) return;
+        lyricG = g;
+        lyricX = x;
+        lyricY = y;
+        lyricLp.gravity = g;
+        lyricLp.x = x;
+        lyricLp.y = y;
+        try {
+            wm.updateViewLayout(lyricBox, lyricLp);
+        } catch (Throwable ignored) {
+        }
+    }
+
+    private void showLyric(boolean on) {
+        if (on && !lyricAdded) {
+            try {
+                buildLyric();
+            } catch (Throwable t) {
+                lyricAdded = false;
+                return;
+            }
+        }
+        if (!lyricAdded || on == lyricShown) return;
+        lyricShown = on;
+        lyricBox.setVisibility(on ? View.VISIBLE : View.GONE);
+    }
+
+    private final ExecutorService io2 = Executors.newSingleThreadExecutor();
+
     // ---------------------------------------------------------------- data gelembung
 
     private void refreshNow() {
@@ -982,6 +1129,12 @@ final class Companion {
             if (rest.isEmpty()) return "Sebut nama playlist-nya. Contoh: playlist santai.";
             return playPlaylistCmd(rest);
         }
+        if (q.equals("lirik") || q.equals("lirik on") || q.equals("lirik off") || q.equals("matikan lirik") || q.equals("nyalakan lirik")) {
+            boolean on = q.equals("lirik off") || q.equals("matikan lirik") ? false
+                    : q.equals("lirik on") || q.equals("nyalakan lirik") ? true : !lyricsOn();
+            Prefs.get(ctx).edit().putBoolean("lyrics", on).apply();
+            return on ? "Lirik menyala. Tampil di atas kucing saat lagu berbunyi." : "Lirik dimatikan.";
+        }
         if (q.equals("buka spotify")) {
             if (!installed(SPOTIFY)) return "Spotify belum terpasang di HP ini.";
             Intent li = ctx.getPackageManager().getLaunchIntentForPackage(SPOTIFY);
@@ -1161,6 +1314,7 @@ final class Companion {
         destroyed = true;
         ui.removeCallbacksAndMessages(null);
         io.shutdownNow();
+        io2.shutdownNow();
         aiPool.shutdownNow();
         hideIme();
         try {
@@ -1176,6 +1330,11 @@ final class Companion {
         } catch (Throwable ignored) {
         }
         toastAdded = false;
+        try {
+            if (lyricAdded) wm.removeView(lyricBox);
+        } catch (Throwable ignored) {
+        }
+        lyricAdded = false;
         bubbleAdded = catAdded = false;
     }
 }
