@@ -43,6 +43,17 @@ final class Lyrics {
                 Lyrics r = fromJson(o.toString());
                 if (r != null) return r;
             }
+            // cadangan: judul saja (nama artis di Spotify sering beda penulisan)
+            body = get("https://lrclib.net/api/search?q=" + URLEncoder.encode(title.trim(), "UTF-8"));
+            if (body == null) return null;
+            arr = new JSONArray(body);
+            for (int i = 0; i < arr.length(); i++) {
+                JSONObject o = arr.getJSONObject(i);
+                double d = o.optDouble("duration", 0) * 1000;
+                if (durMs > 0 && (d <= 0 || Math.abs(d - durMs) > 3000)) continue;
+                Lyrics r = fromJson(o.toString());
+                if (r != null) return r;
+            }
         } catch (Exception ignored) {
         }
         return null;

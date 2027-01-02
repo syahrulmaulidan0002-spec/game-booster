@@ -778,8 +778,28 @@ final class Companion {
             lyricPage = -2;
             lyricFailAt = 0;
         }
+        if (!lyricAdded) {
+            try {
+                buildLyric();
+            } catch (Throwable t) {
+                lyricAdded = false;
+                return;
+            }
+        }
         if (lyrics == null) {
-            showLyric(false);
+            long nowT = SystemClock.elapsedRealtime();
+            if (lyricFailAt > 0 && nowT - lyricFailAt < 3500) {
+                lyric1.setText("Lirik tidak ditemukan");
+                lyric1.setTextColor(MUTED);
+                lyric1.setTypeface(Typeface.DEFAULT);
+                lyric2.setText("");
+                lyric2.setVisibility(View.GONE);
+                lyric1.setTag(-99);
+                showLyric(true);
+                placeLyric();
+            } else {
+                showLyric(false);
+            }
             if (!lyricFetching && SystemClock.elapsedRealtime() - lyricFailAt > 30000 && title != null && !title.isEmpty()) {
                 lyricFetching = true;
                 final String want = key;
