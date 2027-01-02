@@ -575,6 +575,55 @@ final class MusicWatcher {
         return i;
     }
 
+    boolean attached() { return attached; }
+
+    /** Bangunkan aplikasi musik di latar (tombol media) supaya sesinya muncul, tanpa membuka layarnya. */
+    void wake(String p) { sendPlayKey(p); }
+
+    /** Putar playlist lewat sesi: alamat (spotify:playlist:ID) dulu bila ada, lalu pencarian berfokus playlist. */
+    boolean playPlaylist(String p, String name, String uri) {
+        if (sessionList == null || p == null) return false;
+        for (MediaController c : sessionList) {
+            if (!p.equals(c.getPackageName())) continue;
+            MediaController.TransportControls tc = c.getTransportControls();
+            boolean ok = false;
+            if (uri != null && !uri.isEmpty()) {
+                try {
+                    tc.playFromUri(Uri.parse(uri), new android.os.Bundle());
+                    ok = true;
+                } catch (Exception ignored) {
+                }
+                if (!ok) {
+                    try {
+                        tc.playFromMediaId(uri, new android.os.Bundle());
+                        ok = true;
+                    } catch (Exception ignored) {
+                    }
+                }
+            }
+            if (!ok || name != null) {
+                try {
+                    android.os.Bundle ex = new android.os.Bundle();
+                    ex.putString(android.provider.MediaStore.EXTRA_MEDIA_FOCUS,
+                            android.provider.MediaStore.Audio.Playlists.ENTRY_CONTENT_TYPE);
+                    ex.putString(android.provider.MediaStore.EXTRA_MEDIA_PLAYLIST, name);
+                    ex.putString(android.app.SearchManager.QUERY, name);
+                    if (uri == null || uri.isEmpty()) {
+                        tc.playFromSearch(name, ex);
+                        ok = true;
+                    }
+                } catch (Exception ignored) {
+                }
+            }
+            if (ok) {
+                preferPkg = p;
+                pick(sessionList);
+            }
+            return ok;
+        }
+        return false;
+    }
+
     /** Periksa ulang keadaan sesi yang ada (tanpa menunggu pemberitahuan sistem). */
     void repick() {
         if (listener != null && sessionList != null) pick(sessionList, true);

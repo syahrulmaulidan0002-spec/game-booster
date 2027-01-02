@@ -1740,12 +1740,18 @@ public class GameService extends Service {
         if (!android.provider.Settings.canDrawOverlays(this)) return;
         cat = new Companion(this, catHost);
         cat.show();
+        if (root == null) MusicWatcher.get(this).start(catMusicListener);   // tanpa panel, tetap pantau sesi musik
     }
+
+    private final MusicWatcher.Listener catMusicListener = new MusicWatcher.Listener() {
+        @Override public void onMusicChanged() { }
+    };
 
     private void stopCat() {
         if (cat == null) return;
         cat.destroy();
         cat = null;
+        MusicWatcher.get(this).stop(catMusicListener);
     }
 
     private final Companion.Host catHost = new Companion.Host() {
@@ -1757,6 +1763,9 @@ public class GameService extends Service {
         @Override public long sessionSec() { return Math.max(0, (SystemClock.elapsedRealtime() - sessionStart) / 1000); }
         @Override public String gamePkg() { return gamePkg; }
         @Override public void openMusicIntent(String pkg, Intent launch) { GameService.this.openMusicIntent(pkg, launch); }
+        @Override public void screenshot() { takeShot(); }
+        @Override public void toggleRecord() { GameService.this.toggleRecord(); }
+        @Override public boolean recording() { return RecordService.active; }
     };
 
     /** launch == null: buka aplikasi musik biasa; selain itu jalankan intent itu (mis. cari-lalu-putar). */
@@ -2102,6 +2111,7 @@ public class GameService extends Service {
         shooting = true;
         handler.removeCallbacks(autoHide);
         closePanel();
+        if (cat != null) cat.setHidden(true);
         final View r = root;
         handler.postDelayed(new Runnable() {
             @Override public void run() {
@@ -2116,6 +2126,7 @@ public class GameService extends Service {
                         handler.post(new Runnable() {
                             @Override public void run() {
                                 shooting = false;
+                                if (cat != null && !recording) cat.setHidden(false);
                                 if (root != null) root.setVisibility(View.VISIBLE);
                                 if (path != null) {
                                     vibrate(25);
@@ -2123,9 +2134,11 @@ public class GameService extends Service {
                                             "Folder Pictures/GameBoost");
                                     android.widget.Toast.makeText(GameService.this,
                                             "Screenshot tersimpan", android.widget.Toast.LENGTH_SHORT).show();
+                                    if (cat != null) cat.notifyUser("Screenshot tersimpan.", CatView.TALK);
                                 } else {
                                     openPanel(AUTO_HIDE_MS);
                                     flashToast("Screenshot gagal");
+                                    if (cat != null) cat.notifyUser("Screenshot gagal.", CatView.WORRIED);
                                 }
                             }
                         });
@@ -2149,6 +2162,7 @@ public class GameService extends Service {
         @Override public void onStarted(boolean withAudio) {
             recStarting = false;
             recording = true;
+            if (cat != null) cat.setHidden(true);
             recStart = RecordService.startedAt;
             handler.removeCallbacks(recTick);
             handler.post(recTick);
@@ -2168,6 +2182,7 @@ public class GameService extends Service {
             boolean was = recording;
             recStarting = false;
             recording = false;
+            if (cat != null) cat.setHidden(false);
             handler.removeCallbacks(recTick);
             if (was) scaleForRecording(false);
             updateRecUi();

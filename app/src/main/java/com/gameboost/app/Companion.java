@@ -45,6 +45,9 @@ final class Companion {
         long sessionSec();
         String gamePkg();
         void openMusicIntent(String pkg, Intent launch);
+        void screenshot();
+        void toggleRecord();
+        boolean recording();
     }
 
     private static final String SPOTIFY = "com.spotify.music";
@@ -423,8 +426,8 @@ final class Companion {
             HorizontalScrollView hs = new HorizontalScrollView(ctx);
             hs.setHorizontalScrollBarEnabled(false);
             LinearLayout chips = new LinearLayout(ctx);
-            String[][] cs = {{"Putar lagu", "putar "}, {"Jeda", "jeda"}, {"Lanjut", "lanjut"},
-                    {"Ganti lagu", "ganti lagu"}, {"Cek HP", "cek hp"}};
+            String[][] cs = {{"Putar lagu", "putar "}, {"Playlist", "playlist "}, {"Jeda", "jeda"}, {"Lanjut", "lanjut"},
+                    {"Ganti lagu", "ganti lagu"}, {"Screenshot", "screenshot"}, {"Rekam", "rekam"}, {"Cek HP", "cek hp"}};
             for (final String[] c : cs) {
                 TextView t = label(c[0], 11.5f, TEXT, true);
                 t.setBackground(round(BLUSH, 14, ACCENT));
@@ -604,7 +607,7 @@ final class Companion {
     }
 
     private boolean canSpeak() {
-        return !bubbleOpen && !typing && SystemClock.elapsedRealtime() - lastSpeakAt > 8000;
+        return !hidden && !bubbleOpen && !typing && SystemClock.elapsedRealtime() - lastSpeakAt > 8000;
     }
 
     private void chatter(Info i) {
@@ -923,6 +926,11 @@ final class Companion {
                     if (low.endsWith(suf)) rest = rest.substring(0, rest.length() - suf.length()).trim();
                 }
                 low = rest.toLowerCase(Locale.ROOT);
+                if (low.startsWith("playlist ")) {
+                    String pn = rest.substring(9).trim();
+                    if (pn.toLowerCase(Locale.ROOT).startsWith("saya ")) pn = pn.substring(5).trim();
+                    return pn.isEmpty() ? "Sebut nama playlist-nya. Contoh: putar playlist santai." : playPlaylistCmd(pn);
+                }
                 if (rest.isEmpty() || low.equals("musik") || low.equals("lagu") || low.equals("spotify")) {
                     return mw.play() ? "Oke, dilanjutkan." : "Belum ada musik yang bisa dilanjutkan. Ketik: putar <judul lagu>.";
                 }
@@ -944,6 +952,36 @@ final class Companion {
             mw.prev();
             return "Kembali ke lagu sebelumnya.";
         }
+        if (q.equals("screenshot") || q.equals("ss") || q.equals("tangkap layar") || q.equals("foto layar")
+                || q.equals("screenshot layar")) {
+            closeBubble();
+            ui.postDelayed(new Runnable() {
+                @Override public void run() { if (!destroyed) host.screenshot(); }
+            }, 350);
+            return "Mengambil screenshot...";
+        }
+        if (q.equals("rekam") || q.equals("rekam layar") || q.equals("mulai rekam")) {
+            if (host.recording()) return "Sedang merekam. Ketik: stop rekam.";
+            closeBubble();
+            ui.postDelayed(new Runnable() {
+                @Override public void run() { if (!destroyed) host.toggleRecord(); }
+            }, 350);
+            return "Mulai merekam. Kucing bersembunyi selama merekam. Berhenti lewat notifikasi rekaman.";
+        }
+        if (q.equals("stop rekam") || q.equals("berhenti rekam") || q.equals("selesai rekam")) {
+            if (!host.recording()) return "Tidak sedang merekam.";
+            host.toggleRecord();
+            return "Rekaman dihentikan.";
+        }
+        if (q.startsWith("playlist ") || q.startsWith("putar playlist ") || q.startsWith("putarkan playlist ")
+                || q.startsWith("play playlist ") || q.startsWith("mainkan playlist ")) {
+            String rest = raw.trim();
+            int at = rest.toLowerCase(Locale.ROOT).indexOf("playlist ") + 9;
+            rest = rest.substring(at).trim();
+            if (rest.toLowerCase(Locale.ROOT).startsWith("saya ")) rest = rest.substring(5).trim();
+            if (rest.isEmpty()) return "Sebut nama playlist-nya. Contoh: playlist santai.";
+            return playPlaylistCmd(rest);
+        }
         if (q.equals("buka spotify")) {
             if (!installed(SPOTIFY)) return "Spotify belum terpasang di HP ini.";
             Intent li = ctx.getPackageManager().getLaunchIntentForPackage(SPOTIFY);
@@ -964,16 +1002,147 @@ final class Companion {
         }
     }
 
-    private String playSong(String query) {
-        MusicWatcher mw = MusicWatcher.get(ctx);
-        if (!installed(SPOTIFY)) return "Spotify belum terpasang di HP ini.";
-        if (mw.playSearch(SPOTIFY, query)) {
-            return "Oke, mencari dan memutar \"" + query + "\" di Spotify. Kalau lagunya tidak sesuai, coba tambah nama penyanyi.";
-        }
-        closeBubble();
-        host.openMusicIntent(SPOTIFY, MusicWatcher.searchIntent(SPOTIFY, query));
-        return "Membuka Spotify sebentar untuk memutar \"" + query + "\", lalu kembali ke game.";
+    private static final class PL {
+        String name, uri;
     }
+
+    /** Playlist yang disimpan pengguna di Pengaturan: satu per baris "nama=link". */
+    private List<PL> savedPlaylists() {
+        List<PL> out = new ArrayList<>();
+        String raw = Prefs.get(ctx).getString("playlists", "");
+        for (String ln : raw.split("\n")) {
+            int eq = ln.indexOf('=');
+            if (eq <= 0) continue;
+            String name = ln.substring(0, eq).trim(), link = ln.substring(eq + 1).trim();
+            java.util.regex.Matcher m = java.util.regex.Pattern.compile("(?:playlist[/:])([A-Za-z0-9]+)").matcher(link);
+            if (name.isEmpty() || !m.find()) continue;
+            PL p = new PL();
+            p.name = name;
+            p.uri = "spotify:playlist:" + m.group(1);
+            out.add(p);
+        }
+        return out;
+    }
+
+    private PL findSaved(String q) {
+        String low = q.toLowerCase(Locale.ROOT).trim();
+        for (PL p : savedPlaylists()) {
+            String n = p.name.toLowerCase(Locale.ROOT);
+            if (n.equals(low)) return p;
+        }
+        for (PL p : savedPlaylists()) {
+            String n = p.name.toLowerCase(Locale.ROOT);
+            if (n.contains(low) || low.contains(n)) return p;
+        }
+        return null;
+    }
+
+    private String playSong(String query) {
+        PL saved = findSaved(query);
+        if (saved != null) return startMusic(true, saved.name, saved.uri);
+        return startMusic(false, query, null);
+    }
+
+    private String playPlaylistCmd(String name) {
+        PL saved = findSaved(name);
+        if (saved != null) return startMusic(true, saved.name, saved.uri);
+        return startMusic(true, name, null);
+    }
+
+    private int musicGen = 0;
+
+    /**
+     * Putar tanpa membuka Spotify: bangunkan sesinya di latar (bila belum ada), kirim perintah putar ke sesinya,
+     * lalu periksa apakah benar berbunyi. Kalau tetap diam, barulah Spotify dibuka sebentar (lalu game dikembalikan).
+     */
+    private String startMusic(final boolean playlist, final String query, final String uri) {
+        if (!installed(SPOTIFY)) return "Spotify belum terpasang di HP ini.";
+        final MusicWatcher mw = MusicWatcher.get(ctx);
+        mw.recheck();
+        if (!mw.attached()) {
+            return "Aku belum boleh mengendalikan musik. Beri GameBoost akses notifikasi dulu di pengaturan Android.";
+        }
+        final int gen = ++musicGen;
+        final boolean wasPlaying = mw.playingNow(SPOTIFY);
+        final String prevTitle = mw.title();
+        final long t0 = SystemClock.elapsedRealtime();
+        final boolean hadSession = mw.hasSessionOf(SPOTIFY);
+        if (!hadSession) mw.wake(SPOTIFY);
+        ui.post(new Runnable() {
+            boolean sent = false;
+            long sentAt = 0;
+            @Override public void run() {
+                if (destroyed || gen != musicGen) return;
+                long now = SystemClock.elapsedRealtime();
+                if (!sent) {
+                    if (mw.hasSessionOf(SPOTIFY)) {
+                        boolean ok = playlist ? mw.playPlaylist(SPOTIFY, query, uri) : mw.playSearch(SPOTIFY, query);
+                        if (ok) {
+                            sent = true;
+                            sentAt = now;
+                        } else {
+                            fallbackMusic(playlist, query, uri);
+                            return;
+                        }
+                    } else if (now - t0 > 5000) {
+                        fallbackMusic(playlist, query, uri);
+                        return;
+                    }
+                    ui.postDelayed(this, 400);
+                    return;
+                }
+                boolean playingNow = mw.playingNow(SPOTIFY);
+                String title = mw.title();
+                if (playingNow && (!wasPlaying || (title != null && !title.equals(prevTitle)))) {
+                    notifyUser("Memutar: " + (title == null || title.isEmpty() ? query : title), CatView.MUSIC);
+                    return;
+                }
+                if (now - sentAt > 6500) {
+                    fallbackMusic(playlist, query, uri);
+                    return;
+                }
+                ui.postDelayed(this, 700);
+            }
+        });
+        return (playlist ? "Mencari playlist \"" : "Mencari \"") + query + "\" di Spotify tanpa membuka aplikasinya...";
+    }
+
+    private void fallbackMusic(boolean playlist, String query, String uri) {
+        Intent it;
+        if (uri != null && !uri.isEmpty()) {
+            it = new Intent(Intent.ACTION_VIEW, android.net.Uri.parse(uri)).setPackage(SPOTIFY)
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+        } else {
+            it = MusicWatcher.searchIntent(SPOTIFY, query);
+            if (playlist) it.putExtra(android.provider.MediaStore.EXTRA_MEDIA_FOCUS,
+                    android.provider.MediaStore.Audio.Playlists.ENTRY_CONTENT_TYPE)
+                    .putExtra(android.provider.MediaStore.EXTRA_MEDIA_PLAYLIST, query);
+        }
+        notifyUser("Spotify tidak menurut dari latar. Membuka sebentar lalu kembali ke game.", CatView.WORRIED);
+        closeBubble();
+        host.openMusicIntent(SPOTIFY, it);
+    }
+
+    /** Kabar ke pengguna: masuk obrolan, dan tampil di atas layar bila gelembung sedang tertutup. */
+    void notifyUser(String msg, String catState) {
+        if (destroyed) return;
+        if (bubbleAdded) addMsg(false, msg);
+        if (!bubbleOpen && !hidden) {
+            lastSpeakAt = 0;
+            speak(msg, catState);
+        }
+    }
+
+    /** Sembunyikan kucing dan teksnya (saat screenshot dan merekam supaya tidak ikut terfoto). */
+    void setHidden(boolean hide) {
+        if (destroyed || !catAdded) return;
+        hidden = hide;
+        if (hide) closeBubble();
+        catRoot.setVisibility(hide ? View.INVISIBLE : View.VISIBLE);
+        if (hide && toastBox != null) toastBox.setVisibility(View.GONE);
+    }
+
+    private boolean hidden;
 
     // ---------------------------------------------------------------- tutup
 

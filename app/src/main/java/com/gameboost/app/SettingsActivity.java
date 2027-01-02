@@ -258,6 +258,33 @@ public class SettingsActivity extends Activity {
                 + "diketuk untuk info Wi-Fi, internet, FPS, patah-patah, lama main, obrolan, dan putar lagu Spotify. "
                 + "Berlaku mulai mode game berikutnya.", 12, Dz.mut()), Dz.mw(this, 8));
         catCard.addView(modeBlk);
+
+        LinearLayout plBlk = new LinearLayout(this);
+        plBlk.setOrientation(LinearLayout.VERTICAL);
+        plBlk.setPadding(dp(14), dp(14), dp(14), dp(14));
+        plBlk.addView(Dz.t(this, "Playlist Spotify saya", 14.5f, Dz.ink(), 600));
+        plBlk.addView(Dz.body(this, "Opsional. Satu per baris: nama=link playlist (Spotify, Bagikan, Salin link). "
+                + "Lalu ketik ke kucing: putar playlist <nama>. Tanpa daftar ini, kucing mencari playlist berdasarkan namanya di akun Spotify-mu. "
+                + "Spotify tidak menjamin mau menurut dari latar; kalau diam, kucing membuka Spotify sebentar lalu kembali ke game.", 12, Dz.mut()), Dz.mw(this, 6));
+        final android.widget.EditText plIn = new android.widget.EditText(this);
+        plIn.setHint("santai=https://open.spotify.com/playlist/...");
+        plIn.setTextSize(12.5f);
+        plIn.setTextColor(Dz.ink());
+        plIn.setHintTextColor(Dz.mut());
+        plIn.setMinLines(3);
+        plIn.setGravity(Gravity.TOP);
+        plIn.setInputType(android.text.InputType.TYPE_CLASS_TEXT | android.text.InputType.TYPE_TEXT_FLAG_MULTI_LINE
+                | android.text.InputType.TYPE_TEXT_VARIATION_URI);
+        plIn.setText(prefs.getString("playlists", ""));
+        plIn.addTextChangedListener(new android.text.TextWatcher() {
+            @Override public void beforeTextChanged(CharSequence a, int b, int c2, int d) { }
+            @Override public void onTextChanged(CharSequence a, int b, int c2, int d) { }
+            @Override public void afterTextChanged(android.text.Editable e) {
+                prefs.edit().putString("playlists", e.toString()).apply();
+            }
+        });
+        plBlk.addView(plIn, Dz.mw(this, 10));
+        catCard.addView(plBlk);
         LinearLayout aiBlk = new LinearLayout(this);
         aiBlk.setOrientation(LinearLayout.VERTICAL);
         aiBlk.setPadding(dp(14), dp(14), dp(14), dp(14));
