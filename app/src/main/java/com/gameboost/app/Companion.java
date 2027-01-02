@@ -1037,13 +1037,24 @@ final class Companion {
         return null;
     }
 
+    private static boolean isLiked(String q) {
+        String l = q.toLowerCase(Locale.ROOT).trim();
+        return l.equals("liked songs") || l.equals("lagu disukai") || l.equals("lagu yang disukai")
+                || l.equals("lagu favorit") || l.equals("favorit") || l.equals("favorit saya")
+                || l.equals("lagu yang saya sukai") || l.equals("lagu kesukaan") || l.equals("lagu suka");
+    }
+
+    private static final String LIKED_URI = "spotify:collection:tracks";
+
     private String playSong(String query) {
+        if (isLiked(query)) return startMusic(true, "Liked Songs", LIKED_URI);
         PL saved = findSaved(query);
         if (saved != null) return startMusic(true, saved.name, saved.uri);
         return startMusic(false, query, null);
     }
 
     private String playPlaylistCmd(String name) {
+        if (isLiked(name)) return startMusic(true, "Liked Songs", LIKED_URI);
         PL saved = findSaved(name);
         if (saved != null) return startMusic(true, saved.name, saved.uri);
         return startMusic(true, name, null);
